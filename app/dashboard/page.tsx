@@ -5,13 +5,6 @@ import AppShell from "@/components/AppShell";
 import { apiFetch } from "@/lib/api";
 import { getKoreanSalesRange } from "@/lib/sales-period";
 
-const fmt = (d: Date) => {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${dd}`;
-};
-
 const money = (v: any) => `${Number(v || 0).toLocaleString()}원`;
 
 export default function DashboardPage() {
@@ -29,7 +22,7 @@ export default function DashboardPage() {
   const dashboardRequest = useRef(0);
   const { start: today } = getKoreanSalesRange("today");
   const { start: monthStart } = getKoreanSalesRange("month");
-  const { start: weekStart } = getKoreanSalesRange("week");
+  const { start: yesterday } = getKoreanSalesRange("yesterday");
 
   useEffect(() => {
     apiFetch("/api/settings?option_type=BRANCH").then(r => r.json()).then(d => setBranches(d.rows || []));
@@ -78,7 +71,7 @@ export default function DashboardPage() {
     if (json.success) setAttendStats(json);
   };
 
-  const setRange = (type: "today" | "week" | "month") => {
+  const setRange = (type: "today" | "yesterday" | "week" | "month") => {
     const { start, end } = getKoreanSalesRange(type);
     setStartDate(start);
     setEndDate(end);
@@ -198,9 +191,9 @@ export default function DashboardPage() {
           <input className="input" type="date" style={{ width: 148 }} value={startDate} onChange={e => setStartDate(e.target.value)} />
           <span style={{ color: "#9ca3af", fontSize: 13 }}>~</span>
           <input className="input" type="date" style={{ width: 148 }} value={endDate} onChange={e => setEndDate(e.target.value)} />
-          <div style={{ display: "flex", gap: 6 }}>
-            {([["오늘", "today"], ["이번 주", "week"], ["이번 달", "month"]] as const).map(([lbl, t]) => (
-              <button key={t} className={`range-btn${(t === "month" && isMonth) || (t === "today" && startDate === today && endDate === today) ? " active" : ""}`} onClick={() => setRange(t)}>{lbl}</button>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            {([["오늘", "today"], ["어제", "yesterday"], ["이번 주", "week"], ["이번 달", "month"]] as const).map(([lbl, t]) => (
+              <button key={t} className={`range-btn${(t === "month" && isMonth) || (t === "today" && startDate === today && endDate === today) || (t === "yesterday" && startDate === yesterday && endDate === yesterday) ? " active" : ""}`} onClick={() => setRange(t)}>{lbl}</button>
             ))}
           </div>
           <button className="btn secondary" style={{ height: 38, fontSize: 13, padding: "0 14px", marginLeft: "auto" }} onClick={loadDashboard}>새로고침</button>

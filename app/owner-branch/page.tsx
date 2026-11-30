@@ -17,6 +17,7 @@ const PRESETS = [
   { label: "지난주", period: "lastWeek" },
   { label: "이번주", period: "week" },
   { label: "이번달", period: "month" },
+  { label: "어제", period: "yesterday" },
 ] as const;
 
 const LAST_BRANCH_KEY = "owner_last_branch";
@@ -34,13 +35,13 @@ function OwnerBranchPageInner() {
 
   const initBranch = searchParams.get("branch") || getLastBranch();
   const requestedPreset = Number(searchParams.get("preset") ?? 0);
-  const initPreset = PRESETS[requestedPreset] ? requestedPreset : 0;
+  const initPreset = requestedPreset === -1 || PRESETS[requestedPreset] ? requestedPreset : 0;
   const { start: today } = getKoreanSalesRange("today");
 
   const [branch, setBranch] = useState(BRANCH_LIST.includes(initBranch) ? initBranch : BRANCH_LIST[0]);
   const [preset, setPreset] = useState(initPreset);
   const [{ start: startDate, end: endDate }, setRange] = useState(() => {
-    const range = getKoreanSalesRange(PRESETS[initPreset].period);
+    const range = getKoreanSalesRange(PRESETS[initPreset]?.period ?? "today");
     const start = searchParams.get("start");
     const end = searchParams.get("end");
     return start && end && start <= end ? { start, end } : range;
@@ -184,6 +185,9 @@ function OwnerBranchPageInner() {
                   ) : (
                     <div style={{ fontSize: 11, color: "#94a3b8" }}>비교 없음</div>
                   )}
+                </div>
+                <div style={{ fontSize: 12, color: "#475569", marginTop: 7 }}>
+                  일일권 판매 <strong>{Number(data.day_pass_sales_count || 0).toLocaleString()}건</strong> · {money(data.day_pass_sales_amount)}
                 </div>
               </div>
               <div style={{ padding: "0 16px 10px", borderTop: "1px solid #f1f5f9", display: "flex", gap: 0 }}>

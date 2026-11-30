@@ -12,21 +12,16 @@ const branches = ["전체", ...BRANCH_ORDER];
 const money = (v: any) => Number(v || 0).toLocaleString();
 
 const PRESETS = [
-  { label: "오늘", period: "today" },
-  { label: "이번주", period: "week" },
-  { label: "이번달", period: "month" },
+  { label: "오늘", period: "today", branchPreset: 0 },
+  { label: "어제", period: "yesterday", branchPreset: 4 },
+  { label: "지난주", period: "lastWeek", branchPreset: 1 },
+  { label: "이번주", period: "week", branchPreset: 2 },
+  { label: "이번달", period: "month", branchPreset: 3 },
 ] as const;
 
-const periodLabel = (preset: number, start: string, end: string, branch: string) => {
+const periodLabel = (preset: number, branch: string) => {
   const branchTxt = branch === "전체" ? "전체 지점" : branch;
-  if (preset === 0) return `오늘 매출 · ${branchTxt}`;
-  if (preset === 1) return `이번주 매출 · ${branchTxt}`;
-  return `이번달 매출 · ${branchTxt}`;
-};
-
-const periodRangeLabel = (preset: number, start: string, end: string) => {
-  if (preset === 0) return start;
-  return `${start} ~ ${end}`;
+  return `${PRESETS[preset]?.label ?? "선택 기간"} 매출 · ${branchTxt}`;
 };
 
 export default function MobileOwnerPage() {
@@ -41,14 +36,28 @@ export default function MobileOwnerPage() {
 
   const [preset, setPreset] = useState(0);
   const [{ start: startDate, end: endDate }, setRange] = useState(() => getKoreanSalesRange("today"));
+  const [draftRange, setDraftRange] = useState(() => getKoreanSalesRange("today"));
   const [branch, setBranch] = useState("전체");
 
   const reqId = useRef(0);
 
+  const applyRange = (range: { start: string; end: string }) => {
+    if (range.start !== startDate || range.end !== endDate) {
+      reqId.current++;
+      setData(null);
+      setDataError(false);
+    }
+    setRange(range);
+  };
+
   const applyPreset = (idx: number) => {
     setPreset(idx);
-    setRange(getKoreanSalesRange(PRESETS[idx].period));
+    const range = getKoreanSalesRange(PRESETS[idx].period);
+    applyRange(range);
+    setDraftRange(range);
   };
+  const today = getKoreanSalesRange("today").end;
+  const canApplyRange = !!draftRange.start && !!draftRange.end && draftRange.start <= draftRange.end && draftRange.end <= today;
 
   const load = useCallback(async () => {
     const id = ++reqId.current;
@@ -185,9 +194,9 @@ export default function MobileOwnerPage() {
 
       {/* 필터 */}
       <div style={S.filterBar}>
-        <div style={{ display: "flex", gap: 5 }}>
+        <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
           {PRESETS.map((p, i) => (
-            <button key={p.label} onClick={() => applyPreset(i)} style={{
+            <button key={p.label} aria-pressed={preset === i} onClick={() => applyPreset(i)} style={{
               ...S.presetBtn,
               background: preset === i ? "#2563eb" : "#f1f5f9",
               color: preset === i ? "#fff" : "#475569",
@@ -199,8 +208,21 @@ export default function MobileOwnerPage() {
           {branches.map((b) => <option key={b}>{b}</option>)}
         </select>
       </div>
+      <form style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: 8, padding: "0 16px 10px", background: "#fff" }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!canApplyRange) return;
+          setPreset(-1);
+          applyRange(draftRange);
+        }}>
+        <label style={{ fontSize: 11 }}>시작일 <input className="input" type="date" required value={draftRange.start} max={draftRange.end || today}
+          onChange={(event) => setDraftRange({ ...draftRange, start: event.target.value })} /></label>
+        <label style={{ fontSize: 11 }}>종료일 <input className="input" type="date" required value={draftRange.end} min={draftRange.start} max={today}
+          onChange={(event) => setDraftRange({ ...draftRange, end: event.target.value })} /></label>
+        <button className="btn" type="submit" disabled={!canApplyRange}>조회</button>
+      </form>
       <div style={{ padding: "3px 16px 4px", background: "#fff", borderBottom: "1px solid #e2e8f0" }}>
-        <span style={{ fontSize: 11, color: "#94a3b8" }}>{periodRangeLabel(preset, startDate, endDate)}</span>
+        <span style={{ fontSize: 11, color: "#64748b" }}>{startDate === endDate ? startDate : `${startDate} ~ ${endDate}`}</span>
       </div>
 
       <div style={S.body}>
@@ -218,7 +240,10 @@ export default function MobileOwnerPage() {
             <>
               <div style={{ padding: "12px 16px 10px" }}>
                 <div style={{ fontSize: 11, color: "#64748b", marginBottom: 4 }}>
-                  {periodLabel(preset, startDate, endDate, branch)}
+                  {periodLabel(preset, branch)}
+                </div>
+                <div style={{ fontSize: 12, color: "#475569", marginTop: 7 }}>
+                  일일권 판매 <strong>{money(data.day_pass_sales_count)}건</strong> · {money(data.day_pass_sales_amount)}원
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
                   <span style={{ fontSize: 26, fontWeight: 900, color: "#0f172a", letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}>
@@ -271,7 +296,7 @@ export default function MobileOwnerPage() {
                   <div key={b.branch_name}>
                     {i > 0 && <div style={S.divider} />}
                     <Link
-                      href={`/owner-branch?branch=${encodeURIComponent(b.branch_name)}&preset=${preset}&start=${startDate}&end=${endDate}`}
+                      href={`/owner-branch?branch=${encodeURIComponent(b.branch_name)}&preset=${PRESETS[preset]?.branchPreset ?? -1}&start=${startDate}&end=${endDate}`}
                       style={{ textDecoration: "none", display: "block" }}
                     >
                       <div style={{ padding: "10px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
