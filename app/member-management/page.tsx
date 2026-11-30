@@ -180,12 +180,12 @@ function MemberManagementInner() {
         @media(max-width:720px) {
           .mm-table thead { display:none; }
           .mm-table, .mm-table tbody, .mm-table tr, .mm-table td { display:block; width:100%; }
-          .mm-table tr { padding:12px 14px; border-bottom:1px solid #f1f3f5; }
+          .mm-table tr { padding:8px 12px; border-bottom:1px solid #f1f3f5; }
           .mm-table tr:last-child { border-bottom:none; }
           .mm-table td { padding:0; border:none; }
           .mm-table td[data-hide-mobile] { display:none; }
-          .mm-row-top { display:flex; align-items:center; gap:8px; margin-bottom:4px; }
-          .mm-row-bot { font-size:12px; color:#6b7280; margin-top:3px; }
+          .mm-row-top { display:flex; align-items:center; gap:6px; margin-bottom:2px; }
+          .mm-row-bot { font-size:11px; color:#6b7280; margin-top:2px; line-height:1.4; }
         }
       `}</style>
 
