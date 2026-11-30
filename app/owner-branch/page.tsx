@@ -20,6 +20,8 @@ const PRESETS = [
   { label: "어제", period: "yesterday" },
 ] as const;
 
+// Keep the preset IDs used by links from the owner home page.
+const PRESET_DISPLAY_ORDER = [4, 0, 1, 2, 3] as const;
 const LAST_BRANCH_KEY = "owner_last_branch";
 
 function getLastBranch(): string {
@@ -148,12 +150,12 @@ function OwnerBranchPageInner() {
           {BRANCH_LIST.map((b) => <option key={b}>{b}</option>)}
         </select>
         <div style={{ display: "flex", gap: 5 }}>
-          {PRESETS.map((p, i) => (
+          {PRESET_DISPLAY_ORDER.map((i) => (
             <button
-              key={p.label}
+              key={PRESETS[i].period}
               onClick={() => applyPreset(i)}
               style={{ ...S.presetBtn, background: preset === i ? "#2563eb" : "#f1f5f9", color: preset === i ? "#fff" : "#374151" }}
-            >{p.label}</button>
+            >{PRESETS[i].label}</button>
           ))}
         </div>
       </div>
