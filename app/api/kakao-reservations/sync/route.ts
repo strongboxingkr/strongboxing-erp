@@ -191,7 +191,7 @@ export async function POST(request: Request) {
 
   if (!isCron) {
     const user = await getUserFromRequest(request);
-    if (!user || !isAdminOrOwner(user)) {
+    if (!user || !isAdminOrOwner(user.role)) {
       return NextResponse.json({ error: "권한 없음" }, { status: 403 });
     }
   }
@@ -235,7 +235,7 @@ export async function POST(request: Request) {
       const status = detectStatus(subject);
 
       // 취소 메일은 스킵 — 관장이 직접 취소 처리
-      if (status === "취소" || status === "예약취소") {
+      if (status === "취소") {
         totalSkipped++;
         continue;
       }

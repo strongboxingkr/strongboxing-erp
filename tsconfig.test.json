@@ -1,7 +1,6 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "baseUrl": ".",
     "module": "esnext",
     "moduleResolution": "bundler",
     "paths": {
@@ -10,5 +9,6 @@
       "@/*": ["./*"]
     },
     "ignoreDeprecations": "6.0"
-  }
+  },
+  "exclude": ["node_modules"]
 }

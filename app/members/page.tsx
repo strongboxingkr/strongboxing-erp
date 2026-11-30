@@ -126,7 +126,7 @@ export default function MembersPage() {
   });
 
   const [reregForm, setReregForm] = useState<{
-    product_name: string; weekly_limit: number | null; payment_date: string; start_date: string;
+    product_name: string; weekly_limit?: number | null; payment_date: string; start_date: string;
     payment_method: string; amount: string; discount_amount: string;
     final_amount: string; memo: string;
     extend_locker?: boolean; locker_end_date?: string;

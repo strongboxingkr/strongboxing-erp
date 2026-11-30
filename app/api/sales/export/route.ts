@@ -161,7 +161,7 @@ export async function GET(req: Request) {
 
   const buf: Buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
 
-  return new Response(buf, {
+  return new Response(new Uint8Array(buf), {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,

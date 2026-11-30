@@ -105,16 +105,42 @@ export async function POST(req: Request) {
         continue;
       }
 
-      const [dupRows]: any = await pool.query(
+      const [candidates] = await pool.query<import("mysql2").RowDataPacket[]>(
         `
-        SELECT member_id
+        SELECT member_id, name, phone, checkin_code
         FROM members
         WHERE branch_name = ?
-          AND checkin_code = ?
-        LIMIT 1
+          AND TRIM(name) = ?
         `,
-        [branchName, checkinCode]
+        [branchName, name]
       );
+      const identityMatches = candidates.filter(
+        (member) => String(member.name).trim() === name && cleanPhone(member.phone) === phone
+      );
+      const matches = identityMatches.filter((member) => String(member.checkin_code).trim() === checkinCode);
+      if (matches.length > 1) {
+        skipCount++;
+        skipReasons.push(`${rowNum}행 제외: ${name} — 지점·이름·전화번호·출석번호가 같은 회원이 여러 명입니다.`);
+        continue;
+      }
+      const existingMember = matches[0];
+
+      if (!existingMember && identityMatches.length > 0) {
+        skipCount++;
+        skipReasons.push(`${rowNum}행 제외: ${name} — 기존 회원의 출석번호와 일치하지 않습니다.`);
+        continue;
+      }
+
+      const existingId = existingMember?.member_id ?? null;
+      const [codeOwners] = await pool.query<import("mysql2").RowDataPacket[]>(
+        "SELECT member_id FROM members WHERE branch_name = ? AND checkin_code = ? AND (? IS NULL OR member_id <> ?) LIMIT 1",
+        [branchName, checkinCode, existingId, existingId]
+      );
+      if (codeOwners.length > 0) {
+        skipCount++;
+        skipReasons.push(`${rowNum}행 제외: ${name} — 같은 지점의 다른 회원이 쓰는 출석번호입니다.`);
+        continue;
+      }
 
       // 상태 파싱 (정지/휴회 → REST, 만료 → EXPIRED, 나머지 → ACTIVE)
       const statusRaw = String(getValue(row, ["상태", "회원상태", "status"]) || "").trim();
@@ -145,9 +171,8 @@ export async function POST(req: Request) {
       }
 
       // 중복 체크: 중복이면 업데이트, 없으면 신규 등록
-      if (dupRows.length > 0) {
+      if (existingMember) {
         // 이미 존재하는 회원 → 상품/날짜/횟수/상태 업데이트 (재등록 처리)
-        const existingId = dupRows[0].member_id;
         await pool.query(
           `UPDATE members SET
             product_name = COALESCE(NULLIF(?, ''), product_name),

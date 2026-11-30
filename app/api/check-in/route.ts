@@ -218,11 +218,17 @@ export async function POST(req: Request) {
 
     // KST 문자열 비교로 만료 판정 (new Date(end_date) UTC 파싱 오차 방지)
     const endDateStr: string | null = member.end_date ? String(member.end_date).slice(0, 10) : null;
+    const startDateStr = member.start_date ? String(member.start_date).slice(0, 10) : null;
+    const regularPassNotStarted = !!startDateStr && startDateStr > todayText;
 
     if (member.status === "EXPIRED" || (endDateStr && endDateStr < todayText)) {
       await withMemberChange({ type: "AUTO_EXPIRE", reason: "만료일 경과", source: "check-in", actor: "시스템(자동)" }, (conn) =>
         conn.query(`UPDATE members SET status = 'EXPIRED' WHERE member_id = ?`, [member.member_id])
       );
+
+      if (member.pass_type === "COUNT") {
+        return NextResponse.json({ success: false, result: "EXPIRED", message: "사용 기간이 끝난 횟수권입니다." });
+      }
 
       await saveAttendance(member, "SUCCESS", memo || "만료 회원 입장");
 
@@ -258,6 +264,7 @@ export async function POST(req: Request) {
 
     // 정기 회원권 유효 여부 (만료·잔여 횟수 0 포함)
     const regularPassValid = !(
+      regularPassNotStarted ||
       member.status === "EXPIRED" ||
       (endDateStr && endDateStr < todayText) ||
       (member.pass_type === "COUNT" && Number(member.remaining_count || 0) <= 0)
@@ -273,6 +280,9 @@ export async function POST(req: Request) {
 
     // 직원 명시 선택: REGULAR → 정기권 유효 여부 확인
     if (usePass === "REGULAR") {
+      if (regularPassNotStarted) {
+        return NextResponse.json({ success: false, result: "NOT_STARTED", message: "회원권 사용 시작일 전입니다." });
+      }
       if (!regularPassValid) {
         return NextResponse.json({ success: false, result: "EXPIRED", message: "유효한 정기 회원권이 없습니다.", member: { name: member.name } });
       }
@@ -337,6 +347,10 @@ export async function POST(req: Request) {
     }
 
     // ── 정기 회원권 경로 ───────────────────────────────────────────
+    if (regularPassNotStarted) {
+      return NextResponse.json({ success: false, result: "NOT_STARTED", message: "회원권 사용 시작일 전입니다." });
+    }
+
     let remainingCount = Number(member.remaining_count || 0);
 
     if (member.pass_type === "COUNT") {

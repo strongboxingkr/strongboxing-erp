@@ -13,11 +13,7 @@ export async function POST(req: Request) {
     if (!attendance_id) return NextResponse.json({ success: false, message: "attendance_id 없음" });
 
     // DB에서 직접 확인 (클라이언트 body 신뢰하지 않음)
-    // used_count: 실제 차감 여부 — pass_type(현재 회원권)이 아닌 당시 차감 여부 기준으로 복원
-    // 재결제 후 과거 취소 케이스: attendance.used_count > 0 이면 당시 COUNT 차감 발생 → 복원
-    // 단, attendance 테이블에 payment_id가 없어 "어떤 결제"인지는 식별 불가
-    // → 현재 회원권이 PERIOD이더라도 used_count > 0 이면 remaining_count+1 적용
-    // → 이 경우 현재 회원권과 무관한 복원이 발생할 수 있음 (구조적 한계)
+    // used_count는 당시 차감 여부를 나타내며, 차감된 결제는 식별할 수 없다.
     const [rows]: any = await pool.query(
       `SELECT a.attendance_id, a.result, a.member_id, a.member_name, a.branch_name, a.used_count, a.pass_type AS att_pass_type, a.memo, a.checkin_time
        FROM attendance a
@@ -43,8 +39,7 @@ export async function POST(req: Request) {
 
     // 퇴장(CHECK_OUT) 기록: result='CHECK_OUT' → used_count=0 이므로 복원 없음
     // 실패 기록(EXPIRED, NO_COUNT 등): used_count=0 → 복원 없음
-    // COUNT 성공 입장: result='SUCCESS' AND used_count>0 → 복원 후보
-    const shouldRestore = result === "SUCCESS" && Number(used_count) > 0;
+    const hadCountDeduction = result === "SUCCESS" && Number(used_count) > 0;
 
     const actor = user.login_id || "관리자";
 
@@ -53,7 +48,7 @@ export async function POST(req: Request) {
     // 날짜·결제 건수 등 간접 추정으로는 연결 근거가 될 수 없으므로 조건 없이 거부.
     // → 출석 삭제·잔여 횟수 변경·부분 저장 없이 그대로 반환.
     // 향후 attendance.payment_id 연결 설계 후 재검토 필요.
-    if (shouldRestore && member_id) {
+    if (hadCountDeduction && member_id) {
       const [memberRows]: any = await pool.query(
         "SELECT pass_type FROM members WHERE member_id = ?",
         [member_id]
@@ -146,7 +141,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true });
     }
 
-    if (shouldRestore && member_id) {
+    if (hadCountDeduction && member_id) {
       await withMemberChange(
         { type: "ATTENDANCE_UNDO", reason: cancel_reason || "입장 취소", source: "attendance/delete", actor },
         async (conn) => {
@@ -158,10 +153,6 @@ export async function POST(req: Request) {
           if (check.length === 0) throw new Error("ALREADY_DELETED");
 
           await conn.query("DELETE FROM attendance WHERE attendance_id = ?", [attendance_id]);
-          await conn.query(
-            "UPDATE members SET remaining_count = remaining_count + 1 WHERE member_id = ?",
-            [member_id]
-          );
           // 취소 이력 기록 (P2 이슈 #17 해결)
           await conn.query(
             `INSERT INTO member_histories (member_id, member_name, action_type, action_memo, old_value, new_value, created_by)
@@ -171,7 +162,7 @@ export async function POST(req: Request) {
               member_name || null,
               cancel_reason || "입장 취소",
               JSON.stringify({ attendance_id, result, used_count, pass_type: att_pass_type, memo: origMemo }),
-              JSON.stringify({ remaining_count: "+1", note: "당시 차감(used_count>0) 기준 복원" }),
+              JSON.stringify({ remaining_count: "변경 없음", note: "과거 이용권 차감 횟수 미복원" }),
               actor,
             ]
           );
