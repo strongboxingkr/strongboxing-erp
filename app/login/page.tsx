@@ -93,10 +93,33 @@ export default function LoginPage() {
   const idMsg = idStatus === "ok" ? "사용 가능한 아이디입니다." : idStatus === "dup" ? "이미 사용 중인 아이디입니다." : idStatus === "checking" ? "확인 중..." : "";
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--panel2)", padding: 20 }}>
-      <div style={{ width: 420, background: "var(--panel)", padding: 36, borderRadius: 20, boxShadow: "0 4px 24px rgba(0,0,0,0.08)" }}>
-        <h1 style={{ fontSize: 32, fontWeight: 900, marginBottom: 8, color: "var(--text)" }}>STRONG ERP</h1>
-        <p style={{ color: "var(--muted)", fontSize: 14, marginBottom: 28 }}>
+    <div className="erp-login-layout">
+      <style>{`
+        .erp-login-layout {
+          min-height: 100vh; min-height: 100svh; display: flex; align-items: center;
+          justify-content: center; background: var(--panel2); padding: 20px;
+        }
+        .erp-login-card {
+          width: min(100%, 420px); min-width: 0; background: var(--panel); padding: 36px;
+          border-radius: 20px; box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+        }
+        .erp-login-title { font-size: 32px; font-weight: 900; margin-bottom: 8px; color: var(--text); }
+        .erp-login-subtitle { color: var(--muted); font-size: 14px; margin-bottom: 28px; }
+        @media (max-width: 640px) {
+          .erp-login-layout {
+            align-items: flex-start;
+            padding: 24px 16px max(24px, env(safe-area-inset-bottom));
+            padding-top: clamp(24px, 6svh, 48px);
+          }
+          .erp-login-card { padding: 24px; }
+          .erp-login-title { font-size: 28px; line-height: 1.2; margin: 0 0 8px; }
+          .erp-login-subtitle { margin: 0 0 18px; }
+          .erp-login-card .input { box-sizing: border-box; min-height: 44px; font-size: 16px; }
+        }
+      `}</style>
+      <div className="erp-login-card">
+        <h1 className="erp-login-title">STRONG ERP</h1>
+        <p className="erp-login-subtitle">
           {mode === "LOGIN" ? "관리자 로그인" : "가입 신청"}
         </p>
 

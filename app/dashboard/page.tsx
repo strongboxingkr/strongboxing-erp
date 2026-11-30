@@ -103,6 +103,9 @@ export default function DashboardPage() {
 
         /* ── 필터 ── */
         .filter-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:11px 16px; }
+        .dashboard-date-range {
+          display:grid; grid-template-columns:148px auto 148px; align-items:center; gap:8px; min-width:0;
+        }
         /* select: line-height/inline-flex 금지 — native select는 height만으로 세로 정렬됨 */
         .filter-bar select.input {
           box-sizing: border-box;
@@ -115,15 +118,18 @@ export default function DashboardPage() {
           appearance: auto;
           cursor: pointer;
         }
-        /* date input은 inline-flex + align-items 가능 */
         .filter-bar input[type="date"].input {
           box-sizing: border-box;
           height: 38px;
           padding: 0 10px;
           font-size: 13px;
-          width: auto;
-          display: inline-flex;
-          align-items: center;
+          display: block;
+          width: 100%;
+          min-width: 0;
+          max-width: 100%;
+        }
+        .dashboard-date-range input::-webkit-date-and-time-value {
+          min-width:0; min-height:1.2em; margin:0; text-align:center;
         }
         .range-btn { height:38px; padding:0 12px; border-radius:6px; border:1px solid #e2e5eb; background:#fff; font-size:13px; font-weight:500; cursor:pointer; color:#374151; }
         .range-btn:hover { background:#f4f5f7; }
@@ -146,6 +152,12 @@ export default function DashboardPage() {
           .dashboard-overview.has-branches { grid-template-columns:minmax(0,1fr); }
           .kpi-main { grid-column:1 / -1; }
           .kpi-main-num { font-size:clamp(23px, 7vw, 34px); }
+        }
+        @media(max-width:640px) {
+          .dashboard-date-range { flex:1 0 100%; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
+          .filter-bar input[type="date"].input { padding:0 6px; font-size:16px; min-height:44px; }
+          .dashboard-overview .db-card-header { flex-wrap:wrap; padding:12px 16px; }
+          .dashboard-overview .db-card-sub { flex-basis:100%; margin-left:0; }
         }
         .growth-badge { display:inline-flex; align-items:center; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; margin-top:6px; }
         .growth-up { background:#dcfce7; color:#166534; }
@@ -188,9 +200,11 @@ export default function DashboardPage() {
               {branches.map(b => <option key={b.option_id}>{b.option_name}</option>)}
             </select>
           )}
-          <input className="input" type="date" style={{ width: 148 }} value={startDate} onChange={e => setStartDate(e.target.value)} />
-          <span style={{ color: "#9ca3af", fontSize: 13 }}>~</span>
-          <input className="input" type="date" style={{ width: 148 }} value={endDate} onChange={e => setEndDate(e.target.value)} />
+          <div className="dashboard-date-range">
+            <input className="input" type="date" aria-label="시작일" value={startDate} onChange={e => setStartDate(e.target.value)} />
+            <span aria-hidden="true" style={{ color: "#9ca3af", fontSize: 13 }}>~</span>
+            <input className="input" type="date" aria-label="종료일" value={endDate} onChange={e => setEndDate(e.target.value)} />
+          </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             {([["오늘", "today"], ["어제", "yesterday"], ["이번 주", "week"], ["이번 달", "month"]] as const).map(([lbl, t]) => (
               <button key={t} className={`range-btn${(t === "month" && isMonth) || (t === "today" && startDate === today && endDate === today) || (t === "yesterday" && startDate === yesterday && endDate === yesterday) ? " active" : ""}`} onClick={() => setRange(t)}>{lbl}</button>

@@ -184,6 +184,24 @@ export default function MobileOwnerPage() {
 
   return (
     <div style={S.page}>
+      <style>{`
+        .owner-range-form {
+          display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+          align-items: end; gap: 10px; padding: 0 16px 10px; background: #fff;
+        }
+        .owner-range-form label { display: grid; gap: 4px; min-width: 0; font-size: 12px; }
+        .owner-range-form input[type="date"] {
+          display: block; box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%;
+          min-height: 44px; padding: 8px; font-size: 16px;
+        }
+        .owner-range-form input[type="date"]::-webkit-date-and-time-value {
+          min-width: 0; min-height: 1.2em; margin: 0; text-align: center;
+        }
+        @media (max-width: 640px) {
+          .owner-range-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .owner-range-form button { grid-column: 1 / -1; min-height: 44px; }
+        }
+      `}</style>
       {/* 헤더 */}
       <div style={S.header}>
         <div style={{ fontWeight: 900, fontSize: 16, letterSpacing: 0.5, color: "#1e293b" }}>
@@ -208,16 +226,16 @@ export default function MobileOwnerPage() {
           {branches.map((b) => <option key={b}>{b}</option>)}
         </select>
       </div>
-      <form style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: 8, padding: "0 16px 10px", background: "#fff" }}
+      <form className="owner-range-form"
         onSubmit={(event) => {
           event.preventDefault();
           if (!canApplyRange) return;
           setPreset(-1);
           applyRange(draftRange);
         }}>
-        <label style={{ fontSize: 11 }}>시작일 <input className="input" type="date" required value={draftRange.start} max={draftRange.end || today}
+        <label>시작일 <input className="input" type="date" required value={draftRange.start} max={draftRange.end || today}
           onChange={(event) => setDraftRange({ ...draftRange, start: event.target.value })} /></label>
-        <label style={{ fontSize: 11 }}>종료일 <input className="input" type="date" required value={draftRange.end} min={draftRange.start} max={today}
+        <label>종료일 <input className="input" type="date" required value={draftRange.end} min={draftRange.start} max={today}
           onChange={(event) => setDraftRange({ ...draftRange, end: event.target.value })} /></label>
         <button className="btn" type="submit" disabled={!canApplyRange}>조회</button>
       </form>
