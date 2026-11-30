@@ -1,7 +1,50 @@
 import { google } from "googleapis";
 import { NextResponse } from "next/server";
+import { createHash } from "node:crypto";
+import { SolapiMessageService } from "solapi";
+import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
 import { getUserFromRequest, isAdminOrOwner } from "@/lib/auth";
+import { kstToday } from "@/lib/membership-ops";
+
+const receiptSenderKeys: Record<string, string> = {
+  철산점: "SOLAPI_FROM_CHULSAN",
+  목동점: "SOLAPI_FROM_MOKDONG",
+  개봉점: "SOLAPI_FROM_GAEBONG",
+  신정점: "SOLAPI_FROM_SINJEONG",
+};
+
+async function sendHomepageReceipt(db: PoolConnection, booking: {
+  branch: string; name: string; phone: string; date: string; time: string;
+}) {
+  const from = (process.env[receiptSenderKeys[booking.branch]] || "").replace(/\D/g, "");
+  const to = booking.phone;
+  const { SOLAPI_API_KEY: apiKey, SOLAPI_API_SECRET: apiSecret } = process.env;
+  if (!/^010\d{8}$/.test(to) || !from || !apiKey || !apiSecret) return "skipped";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(booking.date) || booking.date < kstToday() ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(booking.time)) return "skipped";
+
+  const message = `[스트롱복싱 ${booking.branch}] 예약 신청이 접수되었습니다. 신청하신 방문 일시: ${booking.date} ${booking.time}. 담당자가 확인 후 예약 확정 안내를 보내드립니다.`;
+  let sent = false;
+  try {
+    const service = new SolapiMessageService(apiKey, apiSecret);
+    const result = await service.send([{ to, from, text: message }], { allowDuplicates: false });
+    sent = result.failedMessageList.length === 0;
+  } catch {
+    console.error("홈페이지 예약 접수 문자 발송 요청 실패");
+  }
+
+  try {
+    await db.query(
+      `INSERT INTO sms_logs (branch_name, target_type, receiver_name, receiver_phone, message, send_status, provider)
+       VALUES (?, 'RESERVATION_RECEIPT', ?, ?, ?, ?, 'SOLAPI')`,
+      [booking.branch, booking.name, to, message, sent ? "SENT" : "FAILED"]
+    );
+  } catch {
+    console.error("홈페이지 예약 접수 문자 이력 저장 실패");
+  }
+  return sent ? "sent" : "failed";
+}
 
 function decodeBase64(data?: string) {
   if (!data) return "";
@@ -87,6 +130,15 @@ function normalizePhone(value: string) {
   const onlyNumber = String(value || "").replace(/[^0-9]/g, "");
   const match = onlyNumber.match(/010\d{8}/);
   return match ? match[0] : onlyNumber.slice(0, 20);
+}
+
+function hasUnmaskedName(value: unknown) {
+  const name = String(value ?? "").trim();
+  return name !== "" && name !== "미확인" && !/[*＊○●•…]/.test(name);
+}
+
+function hasFullPhone(value: unknown) {
+  return /^0\d{9,10}$/.test(String(value ?? "").replace(/[-\s()]/g, ""));
 }
 
 function pickRequestedAt(text: string) {
@@ -291,6 +343,7 @@ export async function GET(req: Request) {
     let insertedCount = 0;
     let updatedCount = 0;
     let skippedCount = 0;
+    const receipts = { sent: 0, failed: 0, skipped: 0 };
 
     for (const msg of messages) {
       const detail = await gmail.users.messages.get({
@@ -413,243 +466,305 @@ export async function GET(req: Request) {
         .join("\n")
         .slice(0, 1500);
 
-      const [sameReservationRows]: any = await pool.query(
-        `
-        SELECT *
-        FROM naver_reservations
-        WHERE source_email_id = ?
-        OR (
-              ? <> ''
-          AND memo LIKE ?
-        )
-        OR (
-              ? = ''
-          AND phone = ?
-          AND branch_name = ?
-          AND reservation_date = ?
-          AND reservation_time = ?
-        )
-        ORDER BY reservation_id DESC
-        LIMIT 1
-        `,
-        [
-          msg.id,
-          reservationNo,
-          `%예약번호:${reservationNo}%`,
-          reservationNo,
-          phone,
-          branch_name,
-          reservation_date,
-          reservation_time,
-        ]
-        );
+      const homepage = sourceType === "HOMEPAGE_RESERVATION";
+      const naver = sourceType === "NAVER_RESERVATION";
+      const lockKey = homepage || naver
+        ? createHash("sha256").update(JSON.stringify([sourceType, reservationNo || (naver ? msg.id : [phone, branch_name, reservation_date, reservation_time])])).digest("hex")
+        : "";
+      const connection = lockKey ? await pool.getConnection() : null;
+      const db = connection ?? pool;
+      let locked = false;
+      let inserting = false;
+      try {
+        if (connection) {
+          const [lockRows] = await connection.query<RowDataPacket[]>("SELECT GET_LOCK(?, 10) AS acquired", [lockKey]);
+          locked = Number(lockRows[0]?.acquired) === 1;
+          if (!locked) {
+            skippedCount++;
+            continue;
+          }
+        }
 
-      if (sameReservationRows.length > 0) {
-        const reservationId = sameReservationRows[0].reservation_id;
-        const existing = sameReservationRows[0];
-
-        // 수동 입력값 보호: 메일 파싱값이 마스킹/비어있으면 기존값 유지
-        const isMasked = (p: string) => !p || p.includes("*");
-        const safePhone = (isMasked(phone) && existing.phone) ? existing.phone : phone;
-        // 이름: 메일 파싱값이 마스킹("미확인" 포함)이면 기존 이름 유지
-        const isNameMasked = !customer_name || customer_name === "미확인" || customer_name.includes("*");
-        const safeName = (isNameMasked && existing.customer_name) ? existing.customer_name : customer_name;
-
-        // 운영 메모 보존: 기존 memo에서 ---MAIL--- 앞 운영 메모 추출 후 새 메일 텍스트 앞에 붙이기
-        const MAIL_SEP = "---MAIL---";
-        const existingMemo = String(existing.memo || "");
-        const sepIdx = existingMemo.indexOf(MAIL_SEP);
-        const existingOpsMemo = sepIdx >= 0 ? existingMemo.slice(0, sepIdx).trim() : "";
-        const newMemo = existingOpsMemo
-          ? `${existingOpsMemo}\n${MAIL_SEP}\n${memo}`
-          : memo;
-        const safeMemo = newMemo.slice(0, 2000);
-
-        await pool.query(
+        const [sameReservationRows]: any = await db.query(
           `
-          UPDATE naver_reservations
-          SET
-            branch_name = ?,
-            customer_name = ?,
-            phone = ?,
-            reservation_date = ?,
-            reservation_time = ?,
-            reservation_product = ?,
-            status = ?,
-            source_email_id = ?,
-            memo = ?
-          WHERE reservation_id = ?
+          SELECT *
+          FROM naver_reservations
+          WHERE source_email_id = ?
+          OR (
+                ? <> ''
+            AND ${naver
+              ? "LOCATE(CONCAT(CHAR(10), '예약번호:', ?, CHAR(10)), CONCAT(CHAR(10), REPLACE(memo, CHAR(13), ''), CHAR(10))) > 0"
+              : "memo LIKE ?"}
+          )
+          OR (
+                ? = ''
+            AND phone = ?
+            AND branch_name = ?
+            AND reservation_date = ?
+            AND reservation_time = ?
+          )
+          ORDER BY reservation_id DESC
+          LIMIT 1
+          `,
+          [
+            msg.id,
+            reservationNo,
+            naver ? reservationNo : `%예약번호:${reservationNo}%`,
+            reservationNo,
+            phone,
+            branch_name,
+            reservation_date,
+            reservation_time,
+          ]
+          );
+
+        if (sameReservationRows.length > 0) {
+          const reservationId = sameReservationRows[0].reservation_id;
+          const existing = sameReservationRows[0];
+
+          // 네이버 메일보다 ERP에 저장된 전체 이름과 전화번호를 우선한다.
+          const safePhone = (!hasFullPhone(phone) || (naver && hasFullPhone(existing.phone))) && existing.phone
+            ? existing.phone : phone;
+          const safeName = (!hasUnmaskedName(customer_name) || (naver && hasUnmaskedName(existing.customer_name))) && existing.customer_name
+            ? existing.customer_name : customer_name;
+
+          // 운영 메모 보존: 기존 memo에서 ---MAIL--- 앞 운영 메모 추출 후 새 메일 텍스트 앞에 붙이기
+          const MAIL_SEP = "---MAIL---";
+          const existingMemo = String(existing.memo || "");
+          const sepIdx = existingMemo.indexOf(MAIL_SEP);
+          const existingOpsMemo = sepIdx >= 0 ? existingMemo.slice(0, sepIdx).trim() : "";
+          const newMemo = existingOpsMemo
+            ? `${existingOpsMemo}\n${MAIL_SEP}\n${memo}`
+            : memo;
+          const safeMemo = newMemo.slice(0, 2000);
+
+          await db.query(
+            `
+            UPDATE naver_reservations
+            SET
+              branch_name = ?,
+              customer_name = CASE WHEN customer_name <=> ? THEN ? ELSE customer_name END,
+              phone = CASE WHEN phone <=> ? THEN ? ELSE phone END,
+              reservation_date = ?,
+              reservation_time = ?,
+              reservation_product = ?,
+              status = CASE WHEN ? THEN status ELSE ? END,
+              source_email_id = ?,
+              memo = ?
+            WHERE reservation_id = ?
+            `,
+            [
+              branch_name,
+              existing.customer_name,
+              safeName,
+              existing.phone,
+              safePhone,
+              reservation_date,
+              reservation_time,
+              reservation_product,
+              homepage,
+              status,
+              msg.id,
+              safeMemo,
+              reservationId,
+            ]
+          );
+
+          const [savedRows] = await db.query<RowDataPacket[]>(
+            "SELECT customer_name, phone FROM naver_reservations WHERE reservation_id = ?",
+            [reservationId]
+          );
+          const saved = savedRows[0];
+          const calendarSourceId = reservationNo || String(reservationId) || msg.id || "";
+
+          const [calendarRows]: any = await db.query(
+            `
+            SELECT event_id, status, customer_name, phone
+            FROM calendar_events
+            WHERE source_type = ?
+              AND source_id = ?
+            LIMIT 1
+            `,
+            [sourceType, calendarSourceId]
+          );
+
+          const calendar = calendarRows[0];
+          const savedPhone = saved?.phone ?? safePhone;
+          const savedName = saved?.customer_name ?? safeName;
+          const calendarPhone = hasFullPhone(savedPhone) ? savedPhone : calendar?.phone || savedPhone;
+          const calendarName = hasUnmaskedName(savedName) ? savedName : calendar?.customer_name || savedName;
+
+          if (calendar) {
+            const existingStatus = calendar.status;
+            const lockedStatuses = ["상담완료", "확인완료", "노쇼", "취소", "예약취소"];
+            const incomingIsCancellation = ["취소", "예약취소"].includes(status);
+            // 취소는 항상 반영, 취소/완료/노쇼 상태는 확정 메일로 덮어쓰지 않음
+            const keepStatus = incomingIsCancellation
+              ? status
+              : (lockedStatuses.includes(existingStatus) ? existingStatus : status);
+
+            await db.query(
+              `
+              UPDATE calendar_events
+              SET
+                branch_name = ?,
+                event_type = ?,
+                title = ?,
+                customer_name = ?,
+                phone = ?,
+                start_datetime = ?,
+                memo = ?,
+                status = CASE WHEN ? THEN status ELSE ? END,
+                source_id = ?
+              WHERE event_id = ?
+              `,
+              [
+                branch_name,
+                eventType,
+                `${titlePrefix} - ${calendarName} [${reservation_product}]`,
+                calendarName,
+                calendarPhone,
+                startDateTime,
+                memo,
+                homepage,
+                keepStatus,
+                calendarSourceId,
+                calendar.event_id,
+              ]
+            );
+          } else {
+            await db.query(
+              `
+              INSERT INTO calendar_events
+              (
+                branch_name,
+                event_type,
+                title,
+                customer_name,
+                phone,
+                start_datetime,
+                end_datetime,
+                memo,
+                status,
+                source_type,
+                source_id
+              )
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              `,
+              [
+                branch_name,
+                eventType,
+                `${titlePrefix} - ${calendarName}`,
+                calendarName,
+                calendarPhone,
+                startDateTime,
+                null,
+                memo,
+                homepage ? existing.status : status,
+                sourceType,
+                calendarSourceId,
+              ]
+            );
+          }
+
+          updatedCount++;
+          continue;
+        }
+
+        if (connection) {
+          await connection.beginTransaction();
+          inserting = true;
+        }
+        const [insertResult]: any = await db.query(
+          `
+          INSERT INTO naver_reservations
+          (
+            branch_name,
+            customer_name,
+            phone,
+            reservation_date,
+            reservation_time,
+            reservation_product,
+            status,
+            source_email_id,
+            memo
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
           `,
           [
             branch_name,
-            safeName,
-            safePhone,
+            customer_name,
+            phone,
             reservation_date,
             reservation_time,
             reservation_product,
             status,
             msg.id,
-            safeMemo,
-            reservationId,
+            memo,
           ]
         );
 
-        const calendarSourceId = reservationNo || String(reservationId) || msg.id || "";
-
-        const [calendarRows]: any = await pool.query(
+        await db.query(
           `
-          SELECT event_id, status
-          FROM calendar_events
-          WHERE source_type = ?
-            AND source_id = ?
-          LIMIT 1
+          INSERT INTO calendar_events
+          (
+            branch_name,
+            event_type,
+            title,
+            customer_name,
+            phone,
+            start_datetime,
+            end_datetime,
+            memo,
+            status,
+            source_type,
+            source_id
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `,
-          [sourceType, calendarSourceId]
+          [
+            branch_name,
+            eventType,
+            `${titlePrefix} - ${customer_name} [${reservation_product}]`,
+            customer_name,
+            phone,
+            startDateTime,
+            null,
+            memo,
+            status,
+            sourceType,
+            reservationNo || String(insertResult.insertId) || msg.id,
+          ]
         );
 
-        if (calendarRows.length > 0) {
-          const existingStatus = calendarRows[0].status;
-          const lockedStatuses = ["상담완료", "확인완료", "노쇼", "취소", "예약취소"];
-          const incomingIsCancellation = ["취소", "예약취소"].includes(status);
-          // 취소는 항상 반영, 취소/완료/노쇼 상태는 확정 메일로 덮어쓰지 않음
-          const keepStatus = incomingIsCancellation
-            ? status
-            : (lockedStatuses.includes(existingStatus) ? existingStatus : status);
-
-          const isMaskedCal = (p: string) => !p || p.includes("*");
-          const safeCalPhone = (isMaskedCal(phone) && calendarRows[0].phone) ? calendarRows[0].phone : phone;
-          const isCalNameMasked = !customer_name || customer_name === "미확인" || customer_name.includes("*");
-          const safeCalName = (isCalNameMasked && calendarRows[0].customer_name) ? calendarRows[0].customer_name : customer_name;
-          await pool.query(
-            `
-            UPDATE calendar_events
-            SET
-              branch_name = ?,
-              event_type = ?,
-              title = ?,
-              customer_name = ?,
-              phone = ?,
-              start_datetime = ?,
-              memo = ?,
-              status = ?,
-              source_id = ?
-            WHERE event_id = ?
-            `,
-            [
-              branch_name,
-              eventType,
-              `${titlePrefix} - ${safeCalName} [${reservation_product}]`,
-              safeCalName,
-              safeCalPhone,
-              startDateTime,
-              memo,
-              keepStatus,
-              calendarSourceId,
-              calendarRows[0].event_id,
-            ]
-          );
-        } else {
-          await pool.query(
-            `
-            INSERT INTO calendar_events
-            (
-              branch_name,
-              event_type,
-              title,
-              customer_name,
-              phone,
-              start_datetime,
-              end_datetime,
-              memo,
-              status,
-              source_type,
-              source_id
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            `,
-            [
-              branch_name,
-              eventType,
-              `${titlePrefix} - ${customer_name}`,
-              customer_name,
-              phone,
-              startDateTime,
-              null,
-              memo,
-              status,
-              sourceType,
-              calendarSourceId,
-            ]
-          );
+        if (connection) {
+          await connection.commit();
+          inserting = false;
         }
-
-        updatedCount++;
-        continue;
+        insertedCount++;
+        // Gmail의 발신함에 있는 홈페이지 알림만 자동 문자 발송에 사용한다.
+        if (homepage && connection && status === "예약접수") {
+          const receiptPhone = pickHomepageValue(cleanText(body), "전화번호").replace(/[-\s]/g, "");
+          const outcome = detail.data.labelIds?.includes("SENT") && subject.startsWith("[홈페이지예약]") && reservationNo
+            ? await sendHomepageReceipt(connection, { branch: branch_name, name: customer_name, phone: receiptPhone, date: reservation_date, time: reservation_time })
+            : "skipped";
+          receipts[outcome]++;
+        }
+      } finally {
+        if (connection) {
+          if (locked) {
+            try {
+              if (inserting) await connection.rollback();
+              await connection.query("SELECT RELEASE_LOCK(?)", [lockKey]);
+              connection.release();
+            } catch {
+              connection.destroy();
+            }
+          } else {
+            connection.release();
+          }
+        }
       }
-
-      const [insertResult]: any = await pool.query(
-        `
-        INSERT INTO naver_reservations
-        (
-          branch_name,
-          customer_name,
-          phone,
-          reservation_date,
-          reservation_time,
-          reservation_product,
-          status,
-          source_email_id,
-          memo
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `,
-        [
-          branch_name,
-          customer_name,
-          phone,
-          reservation_date,
-          reservation_time,
-          reservation_product,
-          status,
-          msg.id,
-          memo,
-        ]
-      );
-
-      await pool.query(
-        `
-        INSERT INTO calendar_events
-        (
-          branch_name,
-          event_type,
-          title,
-          customer_name,
-          phone,
-          start_datetime,
-          end_datetime,
-          memo,
-          status,
-          source_type,
-          source_id
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `,
-        [
-          branch_name,
-          eventType,
-          `${titlePrefix} - ${customer_name} [${reservation_product}]`,
-          customer_name,
-          phone,
-          startDateTime,
-          null,
-          memo,
-          status,
-          sourceType,
-          reservationNo || String(insertResult.insertId) || msg.id,
-        ]
-      );
-
-      insertedCount++;
     }
 
     return NextResponse.json({
@@ -658,6 +773,7 @@ export async function GET(req: Request) {
       inserted: insertedCount,
       updated: updatedCount,
       skipped: skippedCount,
+      receipt_sms: receipts,
     });
   } catch (error) {
     console.error(error);

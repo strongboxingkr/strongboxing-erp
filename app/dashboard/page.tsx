@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { apiFetch } from "@/lib/api";
+import { getKoreanSalesRange } from "@/lib/sales-period";
 
 const fmt = (d: Date) => {
   const y = d.getFullYear();
@@ -11,24 +12,24 @@ const fmt = (d: Date) => {
   return `${y}-${m}-${dd}`;
 };
 
-const today = fmt(new Date());
-const getMonthStart = () => { const d = new Date(); d.setDate(1); return fmt(d); };
-const getWeekStart = () => { const d = new Date(); d.setDate(d.getDate() - d.getDay()); return fmt(d); };
-
 const money = (v: any) => `${Number(v || 0).toLocaleString()}원`;
 
 export default function DashboardPage() {
   const [data, setData] = useState<any>(null);
   const [branches, setBranches] = useState<any[]>([]);
   const [branch, setBranch] = useState("전체");
-  const [startDate, setStartDate] = useState(today);
-  const [endDate, setEndDate] = useState(today);
+  const [startDate, setStartDate] = useState(() => getKoreanSalesRange("today").start);
+  const [endDate, setEndDate] = useState(() => getKoreanSalesRange("today").end);
   const [user, setUser] = useState<any>(null);
   const [attendStats, setAttendStats] = useState<any>(null);
   const [attendPeriod, setAttendPeriod] = useState("month");
   const [salesDaily, setSalesDaily] = useState<any>(null);
   const [reservStats, setReservStats] = useState<any>(null);
   const [secondary, setSecondary] = useState(false);
+  const dashboardRequest = useRef(0);
+  const { start: today } = getKoreanSalesRange("today");
+  const { start: monthStart } = getKoreanSalesRange("month");
+  const { start: weekStart } = getKoreanSalesRange("week");
 
   useEffect(() => {
     apiFetch("/api/settings?option_type=BRANCH").then(r => r.json()).then(d => setBranches(d.rows || []));
@@ -53,10 +54,12 @@ export default function DashboardPage() {
   }, [branch, user]);
 
   const loadDashboard = async () => {
+    const request = ++dashboardRequest.current;
     let url = `/api/dashboard?start_date=${startDate}&end_date=${endDate}`;
     if (branch !== "전체") url += `&branch_name=${encodeURIComponent(branch)}`;
     const res = await apiFetch(url);
-    setData(await res.json());
+    const result = await res.json();
+    if (res.ok && request === dashboardRequest.current) setData(result);
   };
 
   const loadSalesDaily = async (b: string) => {
@@ -76,9 +79,9 @@ export default function DashboardPage() {
   };
 
   const setRange = (type: "today" | "week" | "month") => {
-    if (type === "today") { setStartDate(today); setEndDate(today); }
-    else if (type === "week") { setStartDate(getWeekStart()); setEndDate(today); }
-    else { setStartDate(getMonthStart()); setEndDate(today); }
+    const { start, end } = getKoreanSalesRange(type);
+    setStartDate(start);
+    setEndDate(end);
   };
 
   if (!data) return <AppShell title="대표 대시보드"><div style={{ padding: 48, color: "#9ca3af", fontSize: 14 }}>불러오는 중...</div></AppShell>;
@@ -91,7 +94,9 @@ export default function DashboardPage() {
     ? branchSales.reduce((s: number, b: any) => s + Number(b.rereg_count || 0), 0)
     : Number(branchSales[0]?.rereg_count || 0);
 
-  const isMonth = startDate === getMonthStart() && endDate === today;
+  const isMonth = startDate === monthStart && endDate === today;
+  const dayPassCount = Number(data.day_pass_sales_count || 0);
+  const dayPassSales = Number(data.day_pass_sales_amount || 0);
 
   return (
     <AppShell title="대표 대시보드">
@@ -133,15 +138,22 @@ export default function DashboardPage() {
 
         /* ── KPI ── */
         .kpi-row { display:grid; grid-template-columns:2fr 1fr 1fr 1fr; gap:12px; margin-bottom:14px; }
-        @media(max-width:900px){ .kpi-row { grid-template-columns:1fr 1fr; } }
+        @media(max-width:900px){ .kpi-row { grid-template-columns:repeat(2,minmax(0,1fr)); } }
         .kpi-main { background:#fff; border:1px solid #e2e5eb; border-radius:10px; border-top:3px solid #0f2044; padding:18px 22px; box-shadow:0 1px 4px rgba(0,0,0,.06); }
         .kpi-main-label { font-size:11px; font-weight:700; color:#9ca3af; letter-spacing:.07em; text-transform:uppercase; margin-bottom:6px; }
-        .kpi-main-num { font-size:34px; font-weight:800; color:#0f2044; letter-spacing:-.02em; line-height:1.1; font-variant-numeric:tabular-nums; }
+        .kpi-main-num { font-size:34px; font-weight:800; color:#0f2044; letter-spacing:-.02em; line-height:1.1; font-variant-numeric:tabular-nums; white-space:nowrap; }
         .kpi-main-period { font-size:12px; color:#9ca3af; margin-top:5px; }
         .kpi-side { background:#fff; border:1px solid #e2e5eb; border-radius:10px; padding:16px 18px; box-shadow:0 1px 4px rgba(0,0,0,.06); display:flex; flex-direction:column; gap:5px; }
         .kpi-side-label { font-size:11px; font-weight:700; color:#9ca3af; letter-spacing:.06em; text-transform:uppercase; }
         .kpi-side-num { font-size:26px; font-weight:800; color:#111827; letter-spacing:-.01em; font-variant-numeric:tabular-nums; }
         .kpi-side-sub { font-size:11px; color:#9ca3af; }
+        .dashboard-overview { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; margin-bottom:14px; align-items:stretch; }
+        .dashboard-overview.has-branches { grid-template-columns:minmax(0,1fr) 280px; }
+        @media(max-width:900px) {
+          .dashboard-overview.has-branches { grid-template-columns:minmax(0,1fr); }
+          .kpi-main { grid-column:1 / -1; }
+          .kpi-main-num { font-size:clamp(23px, 7vw, 34px); }
+        }
         .growth-badge { display:inline-flex; align-items:center; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; margin-top:6px; }
         .growth-up { background:#dcfce7; color:#166534; }
         .growth-dn { background:#fee2e2; color:#991b1b; }
@@ -150,7 +162,7 @@ export default function DashboardPage() {
         .branch-table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
         .branch-table th { padding:9px 16px; text-align:right; font-size:11px; font-weight:700; color:#9ca3af; border-bottom:1px solid #e2e5eb; letter-spacing:.04em; white-space:nowrap; }
         .branch-table th:first-child { text-align:left; }
-        .branch-table td { padding:12px 16px; text-align:right; font-size:14px; color:#111827; border-bottom:1px solid #f3f4f6; }
+        .branch-table td { padding:12px 16px; text-align:right; font-size:14px; color:#111827; border-bottom:1px solid #f3f4f6; white-space:nowrap; }
         .branch-table td:first-child { text-align:left; }
         .branch-table tr:last-child td { border-bottom:none; }
         .branch-table tr:hover td { background:#f8f9fb; }
@@ -200,6 +212,9 @@ export default function DashboardPage() {
         <div className="kpi-main">
           <div className="kpi-main-label">매출</div>
           <div className="kpi-main-num">{money(totalSales)}</div>
+          <div style={{ marginTop: 9, fontSize: 13, color: "#374151" }}>
+            일일권 판매 <strong>{dayPassCount.toLocaleString()}건</strong> · {money(dayPassSales)}
+          </div>
           <div className="kpi-main-period">{startDate === endDate ? startDate : `${startDate} ~ ${endDate}`}</div>
         </div>
         <div className="kpi-side">
@@ -220,7 +235,7 @@ export default function DashboardPage() {
       </div>
 
       {/* 지점별 현황 + 확인할 일 */}
-      <div style={{ display: "grid", gridTemplateColumns: branch === "전체" && branchSales.length > 0 ? "1fr 280px" : "1fr", gap: 14, marginBottom: 14, alignItems: "stretch" }}>
+      <div className={branch === "전체" && branchSales.length > 0 ? "dashboard-overview has-branches" : "dashboard-overview"}>
 
         {/* 지점별 현황 표 */}
         {branch === "전체" && branchSales.length > 0 && (
@@ -228,7 +243,7 @@ export default function DashboardPage() {
             <div className="db-card-header">
               <div className="db-card-header-dot" />
               <span className="db-card-title">지점별 현황</span>
-              <span className="db-card-sub">매출·신규·재등록: 선택기간 / 이용가능·만료예정: 현재</span>
+              <span className="db-card-sub">매출·일일권·신규·재등록: 선택 기간 / 이용 가능·만료 예정: 현재</span>
             </div>
             <div style={{ overflowX: "auto" }}>
               <table className="branch-table">
@@ -236,6 +251,7 @@ export default function DashboardPage() {
                   <tr>
                     <th style={{ textAlign: "left" }}>지점</th>
                     <th>매출</th>
+                    <th>일일권 판매</th>
                     <th>신규</th>
                     <th>재등록</th>
                     <th>이용 가능</th>
@@ -257,6 +273,7 @@ export default function DashboardPage() {
                           </span>
                         )}
                       </td>
+                      <td>{Number(b.day_pass_sales_count || 0).toLocaleString()}건 · {money(b.day_pass_sales_amount)}</td>
                       <td>{b.new_members || 0}명</td>
                       <td>{b.rereg_count || 0}명</td>
                       <td>{b.active_members || 0}명</td>

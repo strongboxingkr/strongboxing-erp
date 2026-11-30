@@ -22,7 +22,9 @@ export async function GET(req: Request) {
 
     const [salesRows]: any = await pool.query(
       `
-      SELECT IFNULL(SUM(final_amount), 0) AS sales
+      SELECT IFNULL(SUM(final_amount), 0) AS sales,
+             COUNT(CASE WHEN pass_type = 'DAILY' AND final_amount > 0 AND COALESCE(history_type, '') <> 'REFUND' THEN 1 END) AS day_pass_sales_count,
+             COALESCE(SUM(CASE WHEN pass_type = 'DAILY' THEN final_amount ELSE 0 END), 0) AS day_pass_sales_amount
       FROM payments
       WHERE payment_date BETWEEN ? AND ?
       ${branchFilter}
@@ -210,7 +212,9 @@ export async function GET(req: Request) {
 
     const [branchSalesRaw]: any = await pool.query(
       `
-      SELECT branch_name, IFNULL(SUM(final_amount), 0) AS sales
+      SELECT branch_name, IFNULL(SUM(final_amount), 0) AS sales,
+             COUNT(CASE WHEN pass_type = 'DAILY' AND final_amount > 0 AND COALESCE(history_type, '') <> 'REFUND' THEN 1 END) AS day_pass_sales_count,
+             COALESCE(SUM(CASE WHEN pass_type = 'DAILY' THEN final_amount ELSE 0 END), 0) AS day_pass_sales_amount
       FROM payments
       WHERE payment_date BETWEEN ? AND ?
       GROUP BY branch_name
@@ -365,6 +369,8 @@ export async function GET(req: Request) {
         return {
         branch_name: branchName,
         sales: thisSales,
+        day_pass_sales_count: pick(branchSalesRaw, branchName, "day_pass_sales_count"),
+        day_pass_sales_amount: pick(branchSalesRaw, branchName, "day_pass_sales_amount"),
         prev_sales: prevSales,
         sales_growth: salesGrowth,
         new_members: pick(branchNewMembersRaw, branchName, "new_members"),
@@ -402,6 +408,8 @@ export async function GET(req: Request) {
       branch_name: branch_name || "전체",
 
       sales,
+      day_pass_sales_count: Number(salesRows[0]?.day_pass_sales_count || 0),
+      day_pass_sales_amount: Number(salesRows[0]?.day_pass_sales_amount || 0),
       expenses,
       profit,
       payment_methods,
