@@ -1,0 +1,222 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import AppShell from "@/components/AppShell";
+import { apiFetch } from "@/lib/api";
+
+type Counts = { dates: number[]; hours: number[]; weekdays: number[][]; total: number };
+type Analytics = {
+  allBranches: boolean;
+  dates: string[];
+  overall: Counts;
+  branches: Array<Counts & { name: string }>;
+};
+
+function dateInKorea(daysAgo = 0) {
+  return new Date(Date.now() + 9 * 3_600_000 - daysAgo * 86_400_000).toISOString().slice(0, 10);
+}
+
+export default function AttendanceAnalyticsPage() {
+  const [range, setRange] = useState(() => ({ start: dateInKorea(6), end: dateInKorea() }));
+  const [view, setView] = useState<"hours" | "dates" | "compare" | "absence">("hours");
+  const [weekday, setWeekday] = useState(1);
+  const [branch, setBranch] = useState("");
+  const [data, setData] = useState<Analytics | null>(null);
+  const [error, setError] = useState("");
+  const { start, end } = range;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setData(null);
+    setError("");
+    if (!start || !end || start > end) {
+      setError("시작일과 종료일을 확인해주세요.");
+      return;
+    }
+    const params = new URLSearchParams({ start, end });
+    async function load() {
+      try {
+        const response = await apiFetch(`/api/attendance/analytics?${params}`, { signal: controller.signal });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message);
+        if (!controller.signal.aborted) setData(result);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setError(error instanceof Error ? error.message : "출석통계를 불러오지 못했습니다.");
+        }
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [start, end]);
+
+  const selectedBranch = data?.branches.find((item) => item.name === branch);
+  const counts = selectedBranch ?? data?.overall;
+  const values = view === "hours" || view === "dates" ? counts?.[view] ?? [] : [];
+  const max = Math.max(1, ...values);
+
+  return (
+    <AppShell title="출석통계">
+      <div style={{ maxWidth: 1120, margin: "0 auto", display: "grid", gap: 16 }}>
+        {view !== "absence" && <div className="card" style={{ padding: 20, display: "flex", flexWrap: "wrap", alignItems: "end", gap: 12 }}>
+          <label>시작일<input className="input" type="date" value={start} max={end || dateInKorea()} onChange={(event) => setRange({ start: event.target.value, end })} /></label>
+          <label>종료일<input className="input" type="date" value={end} min={start} max={dateInKorea()} onChange={(event) => setRange({ start, end: event.target.value })} /></label>
+          {[1, 7, 30].map((days) => (
+            <button key={days} type="button" className="btn secondary" onClick={() => setRange({ start: dateInKorea(days - 1), end: dateInKorea() })}>
+              {days === 1 ? "오늘" : `최근 ${days}일`}
+            </button>
+          ))}
+          {data?.allBranches && view !== "compare" && (
+            <label>지점<select className="input" value={selectedBranch?.name ?? ""} onChange={(event) => setBranch(event.target.value)}>
+              <option value="">전체 지점</option>
+              {data.branches.map((item) => <option key={item.name}>{item.name}</option>)}
+            </select></label>
+          )}
+        </div>}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }} aria-label="출석통계 보기" role="group">
+          <button type="button" className={view === "hours" ? "btn" : "btn secondary"} aria-pressed={view === "hours"} onClick={() => setView("hours")}>시간대별</button>
+          <button type="button" className={view === "dates" ? "btn" : "btn secondary"} aria-pressed={view === "dates"} onClick={() => setView("dates")}>날짜별</button>
+          {data?.allBranches && <button type="button" className={view === "compare" ? "btn" : "btn secondary"} aria-pressed={view === "compare"} onClick={() => setView("compare")}>지점별 혼잡 시간</button>}
+          <button type="button" className={view === "absence" ? "btn" : "btn secondary"} aria-pressed={view === "absence"} onClick={() => setView("absence")}>장기 미출석</button>
+        </div>
+        {view !== "absence" && error && <p role="alert">{error}</p>}
+        {view !== "absence" && !data && !error && <p role="status">출석통계를 불러오는 중입니다.</p>}
+        {view === "absence" && <AbsenceList />}
+        {view === "compare" && data?.allBranches && (
+          <section className="card" style={{ padding: 20 }}>
+            <h2>지점별 혼잡 시간</h2>
+            <p>선택한 요일의 시간대별 첫 입장 합계입니다.</p>
+            <label>요일 <select className="input" value={weekday} onChange={(event) => setWeekday(Number(event.target.value))}>
+              {["일", "월", "화", "수", "목", "금", "토"].map((label, index) => <option key={label} value={index}>{label}요일</option>)}
+            </select></label>
+            <div style={{ overflowX: "auto", marginTop: 12 }}>
+              <table style={{ minWidth: "100%" }}>
+                <thead><tr><th scope="col">시간대</th>{data.branches.map((item) => <th key={item.name} scope="col">{item.name}</th>)}</tr></thead>
+                <tbody>{Array.from({ length: 24 }, (_, hour) => (
+                  <tr key={hour}><th scope="row">{String(hour).padStart(2, "0")}:00</th>
+                    {data.branches.map((item) => <td key={item.name} style={{ textAlign: "center" }}>{item.weekdays[weekday][hour]}명</td>)}
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          </section>
+        )}
+        {(view === "hours" || view === "dates") && data && counts && (
+          <>
+            <section className="card" style={{ padding: 20 }}>
+              <h2 style={{ marginTop: 0 }}>{view === "hours" ? "시간대별 입장" : "날짜별 출석"} · 누적 {counts.total.toLocaleString("ko-KR")}명</h2>
+              <p style={{ color: "var(--muted)" }}>회원별 하루 첫 입장을 집계합니다.</p>
+              {counts.total === 0 ? <p>선택한 기간에 출석 기록이 없습니다.</p> : (
+                <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                  <thead><tr><th scope="col" style={{ width: 120, textAlign: "left" }}>{view === "hours" ? "시간대" : "날짜"}</th><th scope="col" style={{ textAlign: "right" }}>출석 인원</th></tr></thead>
+                  <tbody>
+                    {values.map((count, index) => (
+                      <tr key={index} style={{ borderTop: "1px solid var(--border)" }}>
+                        <th scope="row" style={{ padding: "9px 8px 9px 0", textAlign: "left", fontWeight: 500 }}>
+                          {view === "hours" ? `${String(index).padStart(2, "0")}:00` : data.dates[index]}
+                        </th>
+                        <td>
+                          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                            <div aria-hidden="true" style={{ flex: 1 }}>
+                              <div style={{ width: `${count / max * 100}%`, height: 8, borderRadius: 4, background: "#2563eb" }} />
+                            </div>
+                            <span style={{ minWidth: 55, textAlign: "right" }}>{count.toLocaleString("ko-KR")}명</span>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+            {data.allBranches && data.branches.length > 0 && (
+              <section className="card" style={{ padding: 20 }}>
+                <h2 style={{ marginTop: 0 }}>지점별 출석</h2>
+                <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+                  {data.branches.map((item) => (
+                    <li key={item.name} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderTop: "1px solid var(--border)" }}>
+                      <button type="button" className={selectedBranch?.name === item.name ? "btn" : "btn secondary"} aria-pressed={selectedBranch?.name === item.name} onClick={() => setBranch(selectedBranch?.name === item.name ? "" : item.name)}>{item.name}</button>
+                      <span>{item.total.toLocaleString("ko-KR")}명</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    </AppShell>
+  );
+}
+
+type AbsentMember = {
+  member_id: number;
+  name: string;
+  phone: string | null;
+  branch_name: string;
+  product_name: string | null;
+  end_date: string;
+  last_visit: string | null;
+};
+
+function AbsenceList() {
+  const [days, setDays] = useState(7);
+  const [branch, setBranch] = useState("");
+  const [members, setMembers] = useState<AbsentMember[] | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setMembers(null);
+    setError("");
+    async function load() {
+      try {
+        const response = await apiFetch(`/api/attendance/analytics?view=absence&days=${days}`, { signal: controller.signal });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message);
+        if (!controller.signal.aborted) setMembers(result.members);
+      } catch (error) {
+        if (!controller.signal.aborted) setError(error instanceof Error ? error.message : "미출석 목록을 불러오지 못했습니다.");
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [days]);
+
+  const branches = [...new Set(members?.map((member) => member.branch_name))];
+  const selectedBranch = branches.includes(branch) ? branch : "";
+  const filtered = members?.filter((member) => !selectedBranch || member.branch_name === selectedBranch);
+
+  return (
+    <section className="card" style={{ padding: 20 }}>
+      <h2>장기 미출석 회원</h2>
+      <p>현재 이용 가능한 회원권이 있고, 선택한 일수 이상 입장 기록이 없는 회원입니다.</p>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+        <label>미출석 기간 <select className="input" value={days} onChange={(event) => setDays(Number(event.target.value))}>
+          <option value={7}>7일 이상</option><option value={14}>14일 이상</option>
+        </select></label>
+        {branches.length > 1 && <label>지점 <select className="input" value={selectedBranch} onChange={(event) => setBranch(event.target.value)}>
+          <option value="">전체</option>{branches.map((name) => <option key={name}>{name}</option>)}
+        </select></label>}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {!members && !error && <p role="status">미출석 목록을 불러오는 중입니다.</p>}
+      {filtered && <p>{filtered.length}명</p>}
+      {!!filtered?.length && (
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", minWidth: 560 }}>
+            <thead><tr>{["회원", "지점", "회원권", "만료일", "최근 출석", "연락처"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+            <tbody>{filtered.map((member) => (
+              <tr key={member.member_id}>
+                <td><a href={`/member-detail?member_id=${member.member_id}`}>{member.name}</a></td>
+                <td>{member.branch_name}</td><td>{member.product_name || "—"}</td><td>{member.end_date}</td>
+                <td>{member.last_visit || "기록 없음"}</td>
+                <td>{member.phone ? <a href={`tel:${member.phone.replace(/[^\d+]/g, "")}`}>{member.phone}</a> : "—"}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

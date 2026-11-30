@@ -4,32 +4,18 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip } from "recharts";
 import { apiFetch } from "@/lib/api";
+import { getKoreanSalesRange } from "@/lib/sales-period";
 
 const BRANCH_ORDER = ["철산점", "목동점", "개봉점", "신정점"];
 const branches = ["전체", ...BRANCH_ORDER];
 
-const kstToday = () => new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
-const fmt = (d: Date) => new Date(d.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const money = (v: any) => Number(v || 0).toLocaleString();
 
-const getWeekStart = () => {
-  const d = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  // 월요일 시작: 일요일(0)은 -6, 월(1)은 0, ..., 토(6)는 -5
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  return fmt(d);
-};
-const getMonthStart = () => {
-  const d = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  d.setDate(1);
-  return fmt(d);
-};
-
-const today = kstToday();
 const PRESETS = [
-  { label: "오늘", start: () => today, end: () => today },
-  { label: "이번주", start: getWeekStart, end: () => today },
-  { label: "이번달", start: getMonthStart, end: () => today },
-];
+  { label: "오늘", period: "today" },
+  { label: "이번주", period: "week" },
+  { label: "이번달", period: "month" },
+] as const;
 
 const periodLabel = (preset: number, start: string, end: string, branch: string) => {
   const branchTxt = branch === "전체" ? "전체 지점" : branch;
@@ -39,7 +25,7 @@ const periodLabel = (preset: number, start: string, end: string, branch: string)
 };
 
 const periodRangeLabel = (preset: number, start: string, end: string) => {
-  if (preset === 0) return today;
+  if (preset === 0) return start;
   return `${start} ~ ${end}`;
 };
 
@@ -54,16 +40,14 @@ export default function MobileOwnerPage() {
   const [showMore, setShowMore] = useState(false);
 
   const [preset, setPreset] = useState(0);
-  const [startDate, setStartDate] = useState(today);
-  const [endDate, setEndDate] = useState(today);
+  const [{ start: startDate, end: endDate }, setRange] = useState(() => getKoreanSalesRange("today"));
   const [branch, setBranch] = useState("전체");
 
   const reqId = useRef(0);
 
   const applyPreset = (idx: number) => {
     setPreset(idx);
-    setStartDate(PRESETS[idx].start());
-    setEndDate(PRESETS[idx].end());
+    setRange(getKoreanSalesRange(PRESETS[idx].period));
   };
 
   const load = useCallback(async () => {
@@ -98,6 +82,7 @@ export default function MobileOwnerPage() {
       const rRes = await apiFetch("/api/calendar-events");
       const rJson = await rRes.json();
       if (reqId.current !== id) return;
+      const { start: today } = getKoreanSalesRange("today");
       setReservations((rJson.rows || []).filter(
         (r: any) => r.start_datetime?.slice(0, 10) === today && !["취소", "예약취소"].includes(r.status)
       ));

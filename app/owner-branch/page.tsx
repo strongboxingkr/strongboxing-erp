@@ -6,41 +6,18 @@ import Link from "next/link";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/api";
+import { getKoreanSalesRange } from "@/lib/sales-period";
 
 const BRANCH_LIST = ["철산점", "목동점", "개봉점", "신정점"];
 
-const kstToday = () => new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
-const fmt = (d: Date) => new Date(d.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const money = (v: any) => `${Number(v || 0).toLocaleString()}원`;
 
-const getWeekStart = () => {
-  const d = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  return fmt(d);
-};
-const getLastWeekStart = () => {
-  const d = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7);
-  return fmt(d);
-};
-const getLastWeekEnd = () => {
-  const d = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 1);
-  return fmt(d);
-};
-const getMonthStart = () => {
-  const d = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  d.setDate(1);
-  return fmt(d);
-};
-
-const today = kstToday();
 const PRESETS = [
-  { label: "오늘", start: () => today, end: () => today },
-  { label: "지난주", start: getLastWeekStart, end: getLastWeekEnd },
-  { label: "이번주", start: getWeekStart, end: () => today },
-  { label: "이번달", start: getMonthStart, end: () => today },
-];
+  { label: "오늘", period: "today" },
+  { label: "지난주", period: "lastWeek" },
+  { label: "이번주", period: "week" },
+  { label: "이번달", period: "month" },
+] as const;
 
 const LAST_BRANCH_KEY = "owner_last_branch";
 
@@ -56,14 +33,18 @@ function OwnerBranchPageInner() {
   const searchParams = useSearchParams();
 
   const initBranch = searchParams.get("branch") || getLastBranch();
-  const initPreset = Number(searchParams.get("preset") ?? 0);
-  const initStart = searchParams.get("start") || PRESETS[initPreset].start();
-  const initEnd = searchParams.get("end") || PRESETS[initPreset].end();
+  const requestedPreset = Number(searchParams.get("preset") ?? 0);
+  const initPreset = PRESETS[requestedPreset] ? requestedPreset : 0;
+  const { start: today } = getKoreanSalesRange("today");
 
   const [branch, setBranch] = useState(BRANCH_LIST.includes(initBranch) ? initBranch : BRANCH_LIST[0]);
   const [preset, setPreset] = useState(initPreset);
-  const [startDate, setStartDate] = useState(initStart);
-  const [endDate, setEndDate] = useState(initEnd);
+  const [{ start: startDate, end: endDate }, setRange] = useState(() => {
+    const range = getKoreanSalesRange(PRESETS[initPreset].period);
+    const start = searchParams.get("start");
+    const end = searchParams.get("end");
+    return start && end && start <= end ? { start, end } : range;
+  });
 
   const [data, setData] = useState<any>(null);
   const [dataError, setDataError] = useState(false);
@@ -73,8 +54,7 @@ function OwnerBranchPageInner() {
 
   const applyPreset = (idx: number) => {
     setPreset(idx);
-    setStartDate(PRESETS[idx].start());
-    setEndDate(PRESETS[idx].end());
+    setRange(getKoreanSalesRange(PRESETS[idx].period));
   };
 
   const handleBranchChange = (b: string) => {
@@ -100,6 +80,7 @@ function OwnerBranchPageInner() {
       const rRes = await apiFetch("/api/calendar-events");
       const rJson = await rRes.json();
       if (reqId.current !== id) return;
+      const { start: today } = getKoreanSalesRange("today");
       setReservations(
         (rJson.rows || []).filter(
           (r: any) =>
@@ -123,7 +104,7 @@ function OwnerBranchPageInner() {
   const compLabel = data?.comparison_label || "";
 
   const daysDiff = Math.floor((new Date(endDate).getTime() - new Date(startDate).getTime()) / 86400000);
-  const rangeTxt = daysDiff === 0 ? today : `${startDate} ~ ${endDate}`;
+  const rangeTxt = daysDiff === 0 ? startDate : `${startDate} ~ ${endDate}`;
 
   const activeMem = Number(branchData?.active_members ?? data?.active_members ?? 0);
   const checkins = Number(branchData?.checkins ?? data?.checkins ?? 0);

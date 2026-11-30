@@ -27,6 +27,7 @@ const menuGroups = [
     title: "출석",
     items: [
       ["출석현황", "/attendance"],
+      ["출석통계", "/attendance-analytics"],
     ],
   },
   {
@@ -138,6 +139,9 @@ export default function AppShell({
       data.rows
         ?.filter((r: any) => r.role === role && r.can_view === "Y")
         .map((r: any) => r.path) || [];
+    if (paths.includes("/attendance") && !paths.includes("/attendance-analytics")) {
+      paths.push("/attendance-analytics");
+    }
 
     setAllowedPaths(paths);
 

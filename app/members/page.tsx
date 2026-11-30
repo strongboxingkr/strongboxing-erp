@@ -1,8 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { apiFetch } from "@/lib/api";
+
+type ImportPreview = {
+  file: File;
+  branch: string;
+  preview: Array<{ row: number; name: string; kind: "new" | "update"; key: string; changes: Array<{ field: string; before: string | number | null; after: string | number }> }>;
+  skipCount: number;
+  unchangedCount: number;
+  skipReasons?: string[];
+};
 
 function addMonths(dateString: string, months: number) {
   const date = new Date(dateString);
@@ -65,6 +74,13 @@ export default function MembersPage() {
   const [returnToDetail, setReturnToDetail] = useState(false);
   const [embedMode, setEmbedMode] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
+  const [selectedImport, setSelectedImport] = useState<string[]>([]);
+  const importDialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (importPreview && !importDialog.current?.open) importDialog.current?.showModal();
+  }, [importPreview]);
   const [availableLockers, setAvailableLockers] = useState<any[]>([]);
   const [showLockerPicker, setShowLockerPicker] = useState(false);
 
@@ -195,12 +211,6 @@ export default function MembersPage() {
       url += `?branch_name=${encodeURIComponent(currentUser.branch_name)}`;
     }
 
-    if (search) {
-      url += `${url.includes("?") ? "&" : "?"}search=${encodeURIComponent(
-        search
-      )}`;
-    }
-
     const res = await apiFetch(url);
     const data = await res.json();
 
@@ -213,6 +223,7 @@ export default function MembersPage() {
     setUser(savedUser);
 
     const params = new URLSearchParams(window.location.search);
+    setSearch(window.history.state?.memberSearch || "");
     setAutoEditId(params.get("member_id") || "");
     setReturnToDetail(params.get("return") === "detail");
     setEmbedMode(params.get("embed") === "1");
@@ -237,7 +248,11 @@ export default function MembersPage() {
 
     openEdit(target);
     setAutoEditId("");
-    window.history.replaceState({}, "", "/members");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("member_id");
+    url.searchParams.delete("return");
+    url.searchParams.delete("embed");
+    window.history.replaceState(window.history.state, "", url);
   }, [autoEditId, members]);
 
   const openAdd = () => {
@@ -719,6 +734,8 @@ ${
   const uploadExcel = async (e: any) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = "";
+    const importBranch = branch || user?.branch_name || "";
 
     setUploading(true);
 
@@ -726,10 +743,7 @@ ${
       const formData = new FormData();
 
       formData.append("file", file);
-      formData.append(
-        "branch_name",
-        branch || user?.branch_name || ""
-      );
+      formData.append("branch_name", importBranch);
 
       const res = await fetch("/api/members/import", {
         method: "POST",
@@ -739,11 +753,35 @@ ${
       const data = await res.json();
 
       if (data.success) {
-        alert(data.message);
-        loadMembers(user);
+        setSelectedImport([]);
+        setImportPreview({ ...data, file, branch: importBranch });
       } else {
-        alert(data.message);
+        alert(data.message || "엑셀 미리보기를 불러오지 못했습니다.");
       }
+    } catch {
+      alert("엑셀 미리보기를 불러오지 못했습니다.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const applyImport = async () => {
+    if (!importPreview || !selectedImport.length || uploading) return;
+    setUploading(true);
+    try {
+      const payload = new FormData();
+      payload.append("file", importPreview.file);
+      payload.append("branch_name", importPreview.branch);
+      payload.append("mode", "apply");
+      for (const key of selectedImport) payload.append("selection", key);
+      const response = await apiFetch("/api/members/import", { method: "POST", body: payload });
+      const result = await response.json();
+      if (!result.success) throw new Error(result.message);
+      importDialog.current?.close();
+      alert(`${result.successCount}건 반영${result.unappliedCount ? `, ${result.unappliedCount}건 미반영. 최신 목록으로 다시 비교해주세요.` : ""}`);
+      await loadMembers(user);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "회원 업로드 실패");
     } finally {
       setUploading(false);
     }
@@ -793,7 +831,8 @@ ${
       m.name?.includes(search) ||
       m.phone?.includes(search) ||
       m.product_name?.includes(search) ||
-      m.memo?.includes(search);
+      m.memo?.includes(search) ||
+      [m.checkin_code, m.locker_no, m.member_no, m.staff_name].some((value) => String(value ?? "").includes(search));
 
     const todayDate = new Date().toISOString().slice(0, 10);
     const isExpired = (m.status === "EXPIRED" && !(m.end_date && m.end_date.slice(0, 10) >= todayDate)) ||
@@ -829,6 +868,40 @@ ${
 
   return (
     <AppShell title="회원관리" embed={embedMode}>
+      {importPreview && (
+        <dialog ref={importDialog} aria-labelledby="member-import-title"
+          style={{ width: "min(960px, 94vw)", maxHeight: "85vh", border: "1px solid var(--line)", borderRadius: 14, padding: 24 }}
+          onCancel={(event) => { if (uploading) event.preventDefault(); }}
+          onClose={() => setImportPreview(null)}>
+          <h2 id="member-import-title">회원 엑셀 미리보기</h2>
+          <p>{importPreview.branch} · {importPreview.file.name}</p>
+          <p>신규 {importPreview.preview.filter((row) => row.kind === "new").length}건 · 변경 {importPreview.preview.filter((row) => row.kind === "update").length}건 · 동일 {importPreview.unchangedCount}건 · 제외 {importPreview.skipCount}건</p>
+          {!!importPreview.skipReasons?.length && (
+            <details><summary>제외 사유 보기</summary><ul>{importPreview.skipReasons.map((reason) => <li key={reason}>{reason}</li>)}</ul></details>
+          )}
+          {!importPreview.preview.length && <p>적용할 신규 또는 변경 항목이 없습니다.</p>}
+          <div style={{ maxHeight: "45vh", overflow: "auto" }}>
+            <table style={{ width: "100%" }}>
+              <thead><tr><th>선택</th><th>회원</th><th>구분</th><th>반영 내용</th></tr></thead>
+              <tbody>{importPreview.preview.map((row) => (
+                <tr key={row.key}>
+                  <td><input type="checkbox" disabled={uploading} aria-label={`${row.row}행 ${row.name} 선택`} checked={selectedImport.includes(row.key)}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setSelectedImport((current) => checked ? [...current, row.key] : current.filter((key) => key !== row.key));
+                    }} /></td>
+                  <td>{row.name} ({row.row}행)</td><td>{row.kind === "new" ? "신규" : "변경"}</td>
+                  <td>{row.changes.map((change) => <div key={change.field}>{change.field} · {change.before ?? "—"} → {change.after}</div>)}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+            <button type="button" className="btn secondary" disabled={uploading} onClick={() => importDialog.current?.close()}>닫기</button>
+            <button type="button" className="btn" disabled={uploading || !selectedImport.length} onClick={applyImport}>선택 {selectedImport.length}건 적용</button>
+          </div>
+        </dialog>
+      )}
       {/* 컴팩트 툴바 */}
       <div
         style={{
@@ -882,8 +955,11 @@ ${
           placeholder="이름 · 전화 · 회원권 검색"
           style={{ width: 220, height: 32, padding: "0 10px", fontSize: 13 }}
           value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          onKeyDown={(e) => { if (e.key === "Enter") loadMembers(user); }}
+          onChange={(e) => {
+            const value = e.target.value;
+            setSearch(value);
+            window.history.replaceState({ ...window.history.state, memberSearch: value }, "");
+          }}
         />
 
         <span style={{ fontSize: 12, color: "#9ca3af", marginLeft: 2 }}>

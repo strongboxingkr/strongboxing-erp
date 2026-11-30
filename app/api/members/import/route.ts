@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { createHash } from "node:crypto";
 import pool from "@/lib/db";
 import * as XLSX from "xlsx";
+import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { getUserFromRequest, isAdminOrOwner, canAccessBranch } from "@/lib/auth";
 
 const cleanPhone = (v: any) =>
@@ -41,6 +43,7 @@ const normalizeGender = (v: any) => {
 };
 
 export async function POST(req: Request) {
+  let connection: PoolConnection | undefined;
   try {
     const user = await getUserFromRequest(req);
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -49,6 +52,8 @@ export async function POST(req: Request) {
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
     const branchName = String(formData.get("branch_name") || "");
+    const apply = formData.get("mode") === "apply";
+    const selected = new Set(formData.getAll("selection").map(String));
 
     if (!file) {
       return NextResponse.json({ success: false, message: "엑셀 파일이 없습니다." });
@@ -66,10 +71,26 @@ export async function POST(req: Request) {
     const workbook = XLSX.read(buffer, { type: "buffer" });
     const sheet = workbook.Sheets[workbook.SheetNames[0]];
     const rows: any[] = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+    if (apply && !selected.size) {
+      return NextResponse.json({ success: false, message: "적용할 행을 선택해주세요." }, { status: 400 });
+    }
+    if (apply) {
+      connection = await pool.getConnection();
+      await connection.beginTransaction();
+    }
+    const db = connection ?? pool;
 
     let successCount = 0;
+    let unchangedCount = 0;
     let skipCount = 0;
     const skipReasons: string[] = [];
+    const preview: Array<{ row: number; name: string; kind: "new" | "update"; key: string; changes: Array<{ field: string; before: unknown; after: unknown }> }> = [];
+    const fileCodes = new Map<string, number>();
+    const readCode = (row: any) => String(getValue(row, ["회원번호", "출석번호", "출석코드", "checkin_code"])).trim();
+    for (const row of rows) {
+      const code = readCode(row);
+      if (code) fileCodes.set(code, (fileCodes.get(code) ?? 0) + 1);
+    }
 
     for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
       const row = rows[rowIndex];
@@ -78,9 +99,7 @@ export async function POST(req: Request) {
       const phone = cleanPhone(getValue(row, ["전화번호", "휴대폰", "연락처", "phone"]));
 
       // 출석번호: trim 후 숫자 1~8자리인지 검사. 문자·기호 포함 시 변환 없이 오류 처리
-      const checkinCodeRaw = String(
-        getValue(row, ["회원번호", "출석번호", "출석코드", "checkin_code"])
-      ).trim();
+      const checkinCodeRaw = readCode(row);
       let checkinCode = "";
       let checkinCodeError = "";
       if (!checkinCodeRaw) {
@@ -95,6 +114,12 @@ export async function POST(req: Request) {
         checkinCode = checkinCodeRaw; // 앞자리 0 그대로 보존
       }
 
+      if ((fileCodes.get(checkinCode) ?? 0) > 1) {
+        skipCount++;
+        skipReasons.push(`${rowNum}행 제외: ${name} — 엑셀에 같은 출석번호가 여러 번 나옵니다.`);
+        continue;
+      }
+
       if (!name || !phone || checkinCodeError) {
         skipCount++;
         const missing: string[] = [];
@@ -105,9 +130,10 @@ export async function POST(req: Request) {
         continue;
       }
 
-      const [candidates] = await pool.query<import("mysql2").RowDataPacket[]>(
+      const [candidates] = await db.query<RowDataPacket[]>(
         `
-        SELECT member_id, name, phone, checkin_code
+        SELECT member_id, name, phone, checkin_code, product_name, pass_type, weekly_limit,
+               remaining_count, start_date, end_date, status
         FROM members
         WHERE branch_name = ?
           AND TRIM(name) = ?
@@ -132,7 +158,7 @@ export async function POST(req: Request) {
       }
 
       const existingId = existingMember?.member_id ?? null;
-      const [codeOwners] = await pool.query<import("mysql2").RowDataPacket[]>(
+      const [codeOwners] = await db.query<RowDataPacket[]>(
         "SELECT member_id FROM members WHERE branch_name = ? AND checkin_code = ? AND (? IS NULL OR member_id <> ?) LIMIT 1",
         [branchName, checkinCode, existingId, existingId]
       );
@@ -149,7 +175,8 @@ export async function POST(req: Request) {
         statusRaw === "만료" || statusRaw === "EXPIRED" ? "EXPIRED" : "ACTIVE";
 
       const productName = String(getValue(row, ["프로그램", "상품", "회원권", "product_name"])).trim();
-      const remainingCount = Number(getValue(row, ["잔여횟수", "남은횟수", "remaining_count"]) || 0);
+      const remainingRaw = getValue(row, ["잔여횟수", "남은횟수", "remaining_count"]);
+      const remainingCount = Number(remainingRaw || 0);
       const remainDaysRaw = String(getValue(row, ["잔여일", "남은일"]) || "").trim();
       // 횟수제한: "주2회" 형태 or 숫자 (우리 엑셀 다운로드 형식)
       const weeklyLimitRaw = String(getValue(row, ["횟수제한", "주N회", "주회", "weekly_limit"]) || "").trim();
@@ -160,7 +187,7 @@ export async function POST(req: Request) {
       }
       // pass_type 추론: 잔여횟수 필드가 채워져 있으면 COUNT, 잔여일 필드가 채워져 있으면 PERIOD
       let passType: string;
-      const hasRemainingCount = getValue(row, ["잔여횟수", "남은횟수", "remaining_count"]) !== "";
+      const hasRemainingCount = remainingRaw !== "";
       const hasRemainDays = remainDaysRaw !== "";
       if (hasRemainingCount) {
         passType = "COUNT";
@@ -170,35 +197,68 @@ export async function POST(req: Request) {
         passType = weeklyLimit !== null ? "COUNT" : "PERIOD";
       }
 
-      // 중복 체크: 중복이면 업데이트, 없으면 신규 등록
-      if (existingMember) {
-        // 이미 존재하는 회원 → 상품/날짜/횟수/상태 업데이트 (재등록 처리)
-        await pool.query(
-          `UPDATE members SET
-            product_name = COALESCE(NULLIF(?, ''), product_name),
-            pass_type = ?,
-            weekly_limit = ?,
-            remaining_count = ?,
-            start_date = COALESCE(?, start_date),
-            end_date = COALESCE(?, end_date),
-            status = ?
-          WHERE member_id = ?`,
-          [
-            productName || null,
-            passType,
-            weeklyLimit,
-            remainingCount,
-            toDate(getValue(row, ["시작일", "등록일", "start_date"])),
-            toDate(getValue(row, ["종료일", "만료일", "end_date"])),
-            status,
-            existingId,
-          ]
-        );
-        successCount++;
+      const startDate = toDate(getValue(row, ["시작일", "등록일", "start_date"]));
+      const endDate = toDate(getValue(row, ["종료일", "만료일", "end_date"]));
+      if (hasRemainingCount && (!Number.isSafeInteger(remainingCount) || remainingCount < 0)) {
+        skipCount++;
+        skipReasons.push(`${rowNum}행 제외: ${name} — 잔여 횟수가 올바르지 않습니다.`);
         continue;
       }
 
-      const [noRows]: any = await pool.query(
+      const fields = [
+        ["product_name", "상품", productName || null],
+        ["pass_type", "회원권 종류", hasRemainingCount || hasRemainDays || weeklyLimit !== null ? passType : null],
+        ["weekly_limit", "주간 제한", weeklyLimit],
+        ["remaining_count", "잔여 횟수", hasRemainingCount ? remainingCount : null],
+        ["start_date", "시작일", startDate],
+        ["end_date", "종료일", endDate],
+        ["status", "상태", statusRaw ? status : null],
+      ] as const;
+      const changed = fields.filter(([column, , value]) =>
+        value !== null && (!existingMember || String(existingMember[column] ?? "") !== String(value))
+      );
+      if (existingMember && !changed.length) {
+        unchangedCount++;
+        continue;
+      }
+      const changes: (typeof preview)[number]["changes"] = changed.map(
+        ([column, label, after]) => ({ field: label, before: existingMember?.[column] ?? null, after })
+      );
+      if (!existingMember) {
+        changes.unshift(
+          { field: "전화번호", before: null, after: phone },
+          { field: "출석번호", before: null, after: checkinCode }
+        );
+      }
+      const key = createHash("sha256").update(JSON.stringify([branchName, rowNum, row, existingId, changes])).digest("hex");
+      if (!apply) {
+        preview.push({ row: rowNum, name, kind: existingMember ? "update" : "new", key, changes });
+        continue;
+      }
+      if (!selected.has(key)) continue;
+
+      if (existingMember) {
+        const [result] = await db.query<ResultSetHeader>(
+          `UPDATE members SET ${changed.map(([column]) => column + " = ?").join(", ")}
+           WHERE member_id = ? AND branch_name = ? AND name <=> ? AND phone <=> ? AND checkin_code <=> ?
+             AND ${fields.map(([column]) => column + " <=> ?").join(" AND ")}`,
+          [
+            ...changed.map(([, , value]) => value),
+            existingId, branchName, existingMember.name, existingMember.phone, existingMember.checkin_code,
+            ...fields.map(([column]) => existingMember[column] ?? null),
+          ]
+        );
+        if (result.affectedRows) successCount++;
+        continue;
+      }
+
+      const [currentOwners] = await db.query<RowDataPacket[]>(
+        "SELECT member_id FROM members WHERE branch_name = ? AND checkin_code = ? FOR UPDATE",
+        [branchName, checkinCode]
+      );
+      if (currentOwners.length) continue;
+
+      const [noRows] = await db.query<RowDataPacket[]>(
         `
         SELECT COALESCE(MAX(CAST(member_no AS UNSIGNED)), 0) + 1 AS next_member_no
         FROM members
@@ -210,7 +270,7 @@ export async function POST(req: Request) {
 
       const nextMemberNo = String(noRows[0].next_member_no);
 
-      await pool.query(
+      await db.query(
         `
         INSERT INTO members (
           branch_name,
@@ -265,19 +325,25 @@ export async function POST(req: Request) {
       successCount++;
     }
 
+    await connection?.commit();
     return NextResponse.json({
       success: true,
       message: `회원 업로드 완료: ${successCount}명 처리, ${skipCount}명 제외`,
       successCount,
       skipCount,
+      unchangedCount,
+      preview,
+      unappliedCount: apply ? selected.size - successCount : 0,
       ...(skipReasons.length > 0 ? { skipReasons } : {}),
     });
   } catch (error) {
+    await connection?.rollback().catch((rollbackError) => console.error(rollbackError));
     console.error(error);
     return NextResponse.json({
       success: false,
       message: "회원 엑셀 업로드 실패",
-      error,
-    });
+    }, { status: 500 });
+  } finally {
+    connection?.release();
   }
 }
