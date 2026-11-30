@@ -18,7 +18,7 @@ export async function GET(req: Request) {
     const params: any[] = finalBranch ? [finalBranch] : [];
 
     // 월별 일자별 집계
-    const [dailyRows]: any = await pool.query(
+    const dailyQuery = pool.query(
       `
       SELECT
         DATE_FORMAT(p.payment_date, '%Y-%m-%d') AS sale_date,
@@ -39,8 +39,21 @@ export async function GET(req: Request) {
       `,
       [year, month, ...params]
     );
+    const dailyPassQuery = pool.query(
+      `SELECT COUNT(CASE WHEN p.final_amount > 0 AND COALESCE(p.history_type, '') <> 'REFUND' THEN 1 END) AS count,
+              COALESCE(SUM(p.final_amount), 0) AS amount
+       FROM payments p
+       WHERE YEAR(p.payment_date) = ? AND MONTH(p.payment_date) = ?
+         AND p.pass_type = 'DAILY' ${branchWhere}`,
+      [year, month, ...params]
+    );
+    const [[dailyRows], [dailyPassRows]]: any = await Promise.all([dailyQuery, dailyPassQuery]);
 
-    return NextResponse.json({ success: true, rows: dailyRows });
+    return NextResponse.json({
+      success: true,
+      rows: dailyRows,
+      day_pass_sales: { count: Number(dailyPassRows[0]?.count ?? 0), amount: Number(dailyPassRows[0]?.amount ?? 0) },
+    });
   } catch (error) {
     return NextResponse.json({ success: false, error });
   }

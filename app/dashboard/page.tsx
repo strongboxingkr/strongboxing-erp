@@ -88,8 +88,6 @@ export default function DashboardPage() {
     : Number(branchSales[0]?.rereg_count || 0);
 
   const isMonth = startDate === monthStart && endDate === today;
-  const dayPassCount = Number(data.day_pass_sales_count || 0);
-  const dayPassSales = Number(data.day_pass_sales_amount || 0);
 
   return (
     <AppShell title="대표 대시보드">
@@ -219,9 +217,6 @@ export default function DashboardPage() {
         <div className="kpi-main">
           <div className="kpi-main-label">매출</div>
           <div className="kpi-main-num">{money(totalSales)}</div>
-          <div style={{ marginTop: 9, fontSize: 13, color: "#374151" }}>
-            일일권 판매 <strong>{dayPassCount.toLocaleString()}건</strong> · {money(dayPassSales)}
-          </div>
           <div className="kpi-main-period">{startDate === endDate ? startDate : `${startDate} ~ ${endDate}`}</div>
         </div>
         <div className="kpi-side">
@@ -250,7 +245,7 @@ export default function DashboardPage() {
             <div className="db-card-header">
               <div className="db-card-header-dot" />
               <span className="db-card-title">지점별 현황</span>
-              <span className="db-card-sub">매출·일일권·신규·재등록: 선택 기간 / 이용 가능·만료 예정: 현재</span>
+              <span className="db-card-sub">매출·신규·재등록: 선택 기간 / 이용 가능·만료 예정: 현재</span>
             </div>
             <div style={{ overflowX: "auto" }}>
               <table className="branch-table">
@@ -258,7 +253,6 @@ export default function DashboardPage() {
                   <tr>
                     <th style={{ textAlign: "left" }}>지점</th>
                     <th>매출</th>
-                    <th>일일권 판매</th>
                     <th>신규</th>
                     <th>재등록</th>
                     <th>이용 가능</th>
@@ -280,7 +274,6 @@ export default function DashboardPage() {
                           </span>
                         )}
                       </td>
-                      <td>{Number(b.day_pass_sales_count || 0).toLocaleString()}건 · {money(b.day_pass_sales_amount)}</td>
                       <td>{b.new_members || 0}명</td>
                       <td>{b.rereg_count || 0}명</td>
                       <td>{b.active_members || 0}명</td>

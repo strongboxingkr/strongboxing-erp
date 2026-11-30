@@ -186,9 +186,6 @@ function OwnerBranchPageInner() {
                     <div style={{ fontSize: 11, color: "#94a3b8" }}>비교 없음</div>
                   )}
                 </div>
-                <div style={{ fontSize: 12, color: "#475569", marginTop: 7 }}>
-                  일일권 판매 <strong>{Number(data.day_pass_sales_count || 0).toLocaleString()}건</strong> · {money(data.day_pass_sales_amount)}
-                </div>
               </div>
               <div style={{ padding: "0 16px 10px", borderTop: "1px solid #f1f5f9", display: "flex", gap: 0 }}>
                 <div style={S.smallMetric}>

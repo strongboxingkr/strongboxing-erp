@@ -260,9 +260,6 @@ export default function MobileOwnerPage() {
                 <div style={{ fontSize: 11, color: "#64748b", marginBottom: 4 }}>
                   {periodLabel(preset, branch)}
                 </div>
-                <div style={{ fontSize: 12, color: "#475569", marginTop: 7 }}>
-                  일일권 판매 <strong>{money(data.day_pass_sales_count)}건</strong> · {money(data.day_pass_sales_amount)}원
-                </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
                   <span style={{ fontSize: 26, fontWeight: 900, color: "#0f172a", letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}>
                     {money(totalSales)}<span style={{ fontSize: 14, fontWeight: 500, color: "#64748b", marginLeft: 2 }}>원</span>

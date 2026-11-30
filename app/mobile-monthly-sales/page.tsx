@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 
@@ -23,6 +23,9 @@ function MobileMonthlySalesPageInner() {
   const [year, setYear] = useState(String(now.getFullYear()));
   const [month, setMonth] = useState(String(now.getMonth() + 1));
   const [rows, setRows] = useState<any[]>([]);
+  const [dayPassSales, setDayPassSales] = useState<{ count: number; amount: number; key: string } | null>(null);
+  const salesRequest = useRef(0);
+  const salesKey = `${year}/${month}/${branch}`;
   const [loading, setLoading] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [detail, setDetail] = useState<any>(null);
@@ -38,12 +41,15 @@ function MobileMonthlySalesPageInner() {
   }, []);
 
   const load = async () => {
+    const request = ++salesRequest.current;
     setLoading(true);
     let url = `/api/monthly-sales?year=${year}&month=${month}`;
     if (branch !== "전체") url += `&branch_name=${encodeURIComponent(branch)}`;
     const res = await apiFetch(url);
     const json = await res.json();
+    if (request !== salesRequest.current) return;
     setRows(json.rows || []);
+    setDayPassSales(json.success && json.day_pass_sales ? { ...json.day_pass_sales, key: salesKey } : null);
     setLoading(false);
     setSelectedDate(null);
     setDetail(null);
@@ -119,6 +125,12 @@ function MobileMonthlySalesPageInner() {
             <div style={{ fontWeight: 900, fontSize: 16, color: c.color }}>{c.value}</div>
           </div>
         ))}
+        {dayPassSales?.key === salesKey && (
+          <div style={{ gridColumn: "1 / -1", background: "#fff", borderRadius: 12, padding: "12px 14px", display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8 }}>
+            <span style={{ color: "#475569", fontSize: 13 }}>일일권 판매</span>
+            <strong style={{ color: "#0f172a", fontSize: 14 }}>{fmt(dayPassSales.count)}건 · {fmt(dayPassSales.amount)}원</strong>
+          </div>
+        )}
       </div>
 
       {/* 날짜 목록 */}
