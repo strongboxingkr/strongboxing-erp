@@ -187,19 +187,26 @@ export default function MobileOwnerPage() {
       <style>{`
         .owner-range-form {
           display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
-          align-items: end; gap: 10px; padding: 0 16px 10px; background: #fff;
+          align-items: end; gap: 8px; padding: 0 16px 8px; background: #fff;
         }
         .owner-range-form label { display: grid; gap: 4px; min-width: 0; font-size: 12px; }
-        .owner-range-form input[type="date"] {
-          display: block; box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%;
-          min-height: 44px; padding: 8px; font-size: 16px;
+        .owner-range-date {
+          position: relative; display: grid; place-items: center; overflow: hidden; min-width: 0;
+          min-height: 44px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff;
+          white-space: nowrap; font-size: 14px; font-variant-numeric: tabular-nums;
         }
-        .owner-range-form input[type="date"]::-webkit-date-and-time-value {
-          min-width: 0; min-height: 1.2em; margin: 0; text-align: center;
+        .owner-range-date:focus-within { outline: 2px solid #2563eb; outline-offset: 1px; }
+        .owner-range-date input {
+          position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0;
+          margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; cursor: pointer;
         }
-        @media (max-width: 640px) {
-          .owner-range-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-          .owner-range-form button { grid-column: 1 / -1; min-height: 44px; }
+        .owner-range-date input::-webkit-calendar-picker-indicator {
+          position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; cursor: pointer;
+        }
+        .owner-range-form button { width: auto; min-height: 44px; padding: 8px 12px; }
+        @media (max-width: 340px) {
+          .owner-range-form { gap: 6px; padding-inline: 12px; }
+          .owner-range-date { font-size: 12px; }
         }
       `}</style>
       {/* 헤더 */}
@@ -233,10 +240,20 @@ export default function MobileOwnerPage() {
           setPreset(-1);
           applyRange(draftRange);
         }}>
-        <label>시작일 <input className="input" type="date" required value={draftRange.start} max={draftRange.end || today}
-          onChange={(event) => setDraftRange({ ...draftRange, start: event.target.value })} /></label>
-        <label>종료일 <input className="input" type="date" required value={draftRange.end} min={draftRange.start} max={today}
-          onChange={(event) => setDraftRange({ ...draftRange, end: event.target.value })} /></label>
+        <label>시작일
+          <span className="owner-range-date">
+            <span aria-hidden="true">{draftRange.start.replaceAll("-", ".") || "날짜 선택"}</span>
+            <input type="date" required value={draftRange.start} max={draftRange.end || today}
+              onChange={(event) => setDraftRange({ ...draftRange, start: event.target.value })} />
+          </span>
+        </label>
+        <label>종료일
+          <span className="owner-range-date">
+            <span aria-hidden="true">{draftRange.end.replaceAll("-", ".") || "날짜 선택"}</span>
+            <input type="date" required value={draftRange.end} min={draftRange.start} max={today}
+              onChange={(event) => setDraftRange({ ...draftRange, end: event.target.value })} />
+          </span>
+        </label>
         <button className="btn" type="submit" disabled={!canApplyRange}>조회</button>
       </form>
       <div style={{ padding: "3px 16px 4px", background: "#fff", borderBottom: "1px solid #e2e8f0" }}>

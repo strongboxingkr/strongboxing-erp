@@ -21,6 +21,23 @@ export default function LoginPage() {
   const [branches, setBranches] = useState<any[]>([]);
   const [idStatus, setIdStatus] = useState<"idle" | "checking" | "ok" | "dup">("idle");
   const idTimer = useRef<any>(null);
+  const loginLayout = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const layout = loginLayout.current;
+    const viewport = window.visualViewport;
+    if (!layout || !viewport) return;
+    const fitKeyboard = () => {
+      const keyboardOpen = viewport.scale === 1 && window.innerHeight - viewport.height > 100;
+      if (keyboardOpen) {
+        layout.style.setProperty("--login-keyboard-height", `${viewport.height}px`);
+      } else {
+        layout.style.removeProperty("--login-keyboard-height");
+      }
+    };
+    viewport.addEventListener("resize", fitKeyboard);
+    return () => viewport.removeEventListener("resize", fitKeyboard);
+  }, []);
 
   const loadBranches = async () => {
     const res = await fetch("/api/settings?option_type=BRANCH");
@@ -93,7 +110,7 @@ export default function LoginPage() {
   const idMsg = idStatus === "ok" ? "사용 가능한 아이디입니다." : idStatus === "dup" ? "이미 사용 중인 아이디입니다." : idStatus === "checking" ? "확인 중..." : "";
 
   return (
-    <div className="erp-login-layout">
+    <div className="erp-login-layout" ref={loginLayout}>
       <style>{`
         .erp-login-layout {
           min-height: 100vh; min-height: 100svh; display: flex; align-items: center;
@@ -107,9 +124,8 @@ export default function LoginPage() {
         .erp-login-subtitle { color: var(--muted); font-size: 14px; margin-bottom: 28px; }
         @media (max-width: 640px) {
           .erp-login-layout {
-            align-items: flex-start;
-            padding: 24px 16px max(24px, env(safe-area-inset-bottom));
-            padding-top: clamp(24px, 6svh, 48px);
+            min-height: var(--login-keyboard-height, 100svh);
+            padding: 16px;
           }
           .erp-login-card { padding: 24px; }
           .erp-login-title { font-size: 28px; line-height: 1.2; margin: 0 0 8px; }
