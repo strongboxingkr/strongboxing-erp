@@ -163,7 +163,6 @@ export default function AttendancePage() {
                     <th style={{ padding: "8px 14px", textAlign: "left", fontWeight: 600, color: "#6b7280" }}>지점</th>
                   )}
                   <th style={{ padding: "8px 14px", textAlign: "left", fontWeight: 600, color: "#6b7280" }}>프로그램</th>
-                  <th style={{ padding: "8px 14px", textAlign: "left", fontWeight: 600, color: "#6b7280" }}>상태</th>
                   <th style={{ padding: "8px 14px", textAlign: "left", fontWeight: 600, color: "#6b7280" }}>만료일</th>
                 </tr>
               </thead>
@@ -180,15 +179,6 @@ export default function AttendancePage() {
                       <td style={{ padding: "9px 14px", color: "#6b7280" }}>{r.branch_name || "-"}</td>
                     )}
                     <td style={{ padding: "9px 14px", color: "#374151" }}>{r.product_name || "-"}</td>
-                    <td style={{ padding: "9px 14px" }}>
-                      <span style={{
-                        fontSize: 11, padding: "2px 8px", borderRadius: 999, fontWeight: 600,
-                        background: r.result === "CHECK_OUT" ? "#f3f4f6" : "#dcfce7",
-                        color: r.result === "CHECK_OUT" ? "#6b7280" : "#16a34a",
-                      }}>
-                        {r.result === "CHECK_OUT" ? "퇴장" : "입장"}
-                      </span>
-                    </td>
                     <td style={{ padding: "9px 14px", color: r.end_date && r.end_date < today ? "#ef4444" : "#374151" }}>
                       {r.end_date ? r.end_date.slice(0, 10) : "-"}
                     </td>

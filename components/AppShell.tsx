@@ -93,6 +93,7 @@ export default function AppShell({
   const [checked, setChecked] = useState(false);
   const [openGroups, setOpenGroups] = useState<string[]>([]);
   const [isMobile, setIsMobile] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [currentPath, setCurrentPath] = useState("");
 
   useEffect(() => {
@@ -202,7 +203,23 @@ export default function AppShell({
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      {/* 모바일 상단 바 */}
+      <div className="mobile-topbar">
+        <button
+          onClick={() => setSidebarOpen(true)}
+          style={{ background: "none", border: "none", cursor: "pointer", padding: 4, display: "flex", alignItems: "center" }}
+        >
+          <svg width="22" height="22" viewBox="0 0 22 22" fill="none"><rect y="4" width="22" height="2" rx="1" fill="#374151"/><rect y="10" width="22" height="2" rx="1" fill="#374151"/><rect y="16" width="22" height="2" rx="1" fill="#374151"/></svg>
+        </button>
+        <span style={{ fontWeight: 800, fontSize: 16, letterSpacing: 0.5 }}>STRONG <span style={{ color: "var(--accent)" }}>ERP</span></span>
+      </div>
+
+      {/* 모바일 사이드바 오버레이 */}
+      {isMobile && (
+        <div className={`sidebar-overlay${sidebarOpen ? " mobile-open" : ""}`} onClick={() => setSidebarOpen(false)} />
+      )}
+
+      <aside className={`sidebar${isMobile && sidebarOpen ? " mobile-open" : ""}`}>
         <div className="logo">
           STRONG<span> ERP</span>
         </div>
@@ -239,7 +256,7 @@ export default function AppShell({
                 {opened && (
                   <div className="submenu">
                     {visibleItems.map(([name, path]) => (
-                      <Link href={path} key={path} className={currentPath === path ? "active" : ""}>
+                      <Link href={path} key={path} className={currentPath === path ? "active" : ""} onClick={() => setSidebarOpen(false)}>
                         {name}
                       </Link>
                     ))}
