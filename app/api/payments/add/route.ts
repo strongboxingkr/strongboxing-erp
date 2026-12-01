@@ -174,8 +174,8 @@ export async function POST(req: Request) {
       });
     }
 
-    const pass_type: string = product.option_value || "";
-    if (pass_type !== "PERIOD" && pass_type !== "COUNT" && pass_type !== "DAILY") {
+    const productPassType: string = product.option_value || "";
+    if (productPassType !== "PERIOD" && productPassType !== "COUNT" && productPassType !== "DAILY") {
       return NextResponse.json({
         success: false,
         message: `상품 "${product_name}"의 유형(PERIOD/COUNT/DAILY)이 설정되지 않았습니다. 상품 마스터를 수정해주세요.`,
@@ -184,7 +184,7 @@ export async function POST(req: Request) {
 
     // ── 일일권(DAILY) 별도 처리 ───────────────────────────────────
     // members 테이블을 건드리지 않고 payments + day_passes에만 기록
-    if (pass_type === "DAILY") {
+    if (productPassType === "DAILY") {
       const kstToday = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
       const useDate = use_date_input ? String(use_date_input).slice(0, 10) : kstToday;
 
@@ -235,7 +235,15 @@ export async function POST(req: Request) {
 
     // ── 기존 PERIOD / COUNT 처리 ──────────────────────────────────
     const duration_months = Number(product.duration_months || 0);
-    const count_value = Number(product.count_value || 0);
+    const wkLimit = weekly_limit === undefined ? undefined : weekly_limit === null ? null : Number(weekly_limit);
+    if (wkLimit != null && (!Number.isInteger(wkLimit) || wkLimit < 1 || wkLimit > 7)) {
+      return NextResponse.json({ success: false, message: "주간 이용 횟수를 확인해주세요." }, { status: 400 });
+    }
+    // 기간 상품에 주간 횟수를 선택하면 등록 화면과 동일하게 월 4주 기준 횟수권으로 저장한다.
+    const pass_type = productPassType === "PERIOD" && wkLimit != null ? "COUNT" : productPassType;
+    const count_value = productPassType === "PERIOD" && wkLimit != null
+      ? wkLimit * duration_months * 4
+      : Number(product.count_value || 0);
 
     if (pass_type === "PERIOD" && duration_months <= 0) {
       return NextResponse.json({
@@ -316,7 +324,6 @@ export async function POST(req: Request) {
           [payRes.insertId]
         );
 
-        const wkLimit = Object.prototype.hasOwnProperty.call(body, "weekly_limit") ? (weekly_limit ?? null) : undefined;
         const memberUpdateParams: any[] = [product_name, pass_type];
         let memberUpdateSql = `UPDATE members SET product_name = ?, pass_type = ?`;
         if (wkLimit !== undefined) {
