@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import DirectorMobileRedirect from "@/components/DirectorMobileRedirect";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -30,7 +31,7 @@ export default function RootLayout({
       <head>
         <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap" rel="stylesheet" />
       </head>
-      <body>{children}</body>
+      <body><DirectorMobileRedirect>{children}</DirectorMobileRedirect></body>
     </html>
   );
 }

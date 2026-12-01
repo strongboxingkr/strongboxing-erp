@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, useRef } from "react";
 import AlertsFloating from "@/components/AlertsFloating";
+import { getSharedDirectorPage, usesSharedBranchPages } from "@/lib/director-navigation";
 
 const menuGroups = [
   {
@@ -155,6 +156,13 @@ export default function AppShell({
     setOpenGroups(currentGroup ? [currentGroup.title] : ["홈"]);
 
     if (!paths.includes(pathname)) {
+      if (usesSharedBranchPages(role)) {
+        const fallback = paths.includes("/director-dashboard") ? "/director-dashboard"
+          : menuGroups.flatMap((group) => group.items)
+            .map(([, path]) => path).find((path) => paths.includes(path) && !getSharedDirectorPage(path));
+        location.href = fallback || "/login";
+        return;
+      }
       location.href = paths.includes("/dashboard")
         ? "/dashboard"
         : paths.includes("/mobile-branch")
@@ -240,6 +248,7 @@ export default function AppShell({
           {menuGroups.map((group) => {
             const visibleItems = group.items.filter((m) =>
               allowedPaths.includes(m[1]) &&
+              (!usesSharedBranchPages(user.role) || !getSharedDirectorPage(m[1])) &&
               (!MOBILE_ONLY_PATHS.includes(m[1]) || isMobile)
             );
 

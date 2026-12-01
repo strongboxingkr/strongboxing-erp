@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import { usesSharedBranchPages } from "@/lib/director-navigation";
 
 export default function LoginPage() {
   const [mode, setMode] = useState<"LOGIN" | "SIGNUP">("LOGIN");
@@ -72,7 +73,7 @@ export default function LoginPage() {
       localStorage.setItem("user", JSON.stringify(data.user));
       alert(`${data.user.name}님 로그인 성공`);
       const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-      if (isMobile && data.user.role !== "DIRECTOR") {
+      if (isMobile && !usesSharedBranchPages(data.user.role)) {
         window.location.replace(data.user.role === "OWNER" || data.user.role === "ADMIN" ? "/mobile-owner" : "/mobile-branch");
       } else {
         const role = data.user.role;
