@@ -275,8 +275,36 @@ tr:hover td {
 .locker-zone-scroll { overflow-x: auto; }
 .locker-member-name { font-size: 9px; font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mobile-scroll-hint { display: none; }
+.erp-table-scroll { min-width: 0; max-width: 100%; overflow-x: auto; }
+.erp-table-scroll > table { min-width: var(--erp-table-min, 520px); }
+.erp-member-list { overflow-x: auto; }
+.erp-member-grid-row { min-width: max-content; }
+.erp-fields-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.erp-fields-four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.erp-locker-zone-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 80px 80px 80px; }
+.erp-fields-three > *, .erp-fields-four > *, .erp-locker-zone-fields > * { min-width: 0; }
+.erp-form-action-row { display: grid; grid-template-columns: 140px minmax(0, 1fr) auto; }
+.erp-form-action-row > * { min-width: 0; }
+.erp-renewal-layout { display: grid; grid-template-columns: minmax(0, 1fr) 420px; }
+.erp-sales-layout > * { min-width: 0; }
+.erp-payment-dialog { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+.erp-member-toolbar-actions { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+
+@media (max-width: 900px) {
+  .erp-renewal-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 720px) {
+  .erp-sales-layout { grid-template-columns: minmax(0, 1fr) !important; }
+}
 
 @media (max-width: 640px) {
+  .erp-fields-three, .erp-fields-four, .erp-locker-zone-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .erp-fields-three input, .erp-fields-four input, .erp-locker-zone-fields input { min-width: 0; max-width: 100%; font-size: 16px; }
+  .erp-locker-zone-fields > .btn { grid-column: 1 / -1; }
+  .erp-form-action-row { grid-template-columns: minmax(0, 1fr); }
+  .erp-member-toolbar-actions { margin-left: 0; width: 100%; }
+  .erp-member-toolbar-actions > .btn { flex: 1 1 auto; width: auto; justify-content: center; }
   .mobile-form-pair input[type="date"],
   .mobile-form-pair input[type="time"],
   .mobile-closing-filters input[type="date"] {

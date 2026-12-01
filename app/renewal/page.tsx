@@ -84,9 +84,8 @@ export default function RenewalPage() {
       </div>
 
       <div
+        className="erp-renewal-layout"
         style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 420px",
           gap: 18,
           alignItems: "start",
         }}

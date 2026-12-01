@@ -347,7 +347,8 @@ ${r.customer_name}님 예약이 확정되었습니다.
           .res-table-wrap { background: none; border: none; border-radius: 0; }
           .res-table { display: none; }
           .res-cards { display: flex !important; }
-          .filter-grid { grid-template-columns: 1fr 1fr !important; }
+          .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+          .filter-grid .input { box-sizing: border-box; min-width: 0 !important; max-width: 100%; }
           .modal-box { max-height: 95vh; }
         }
         .res-cards { display: none; flex-direction: column; gap: 10px; }

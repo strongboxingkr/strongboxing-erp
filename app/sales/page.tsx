@@ -269,7 +269,7 @@ function SalesInner() {
             {isAdminOrOwner && <button className="btn-export" onClick={download}>엑셀 내보내기</button>}
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: monthlySelectedDate ? "minmax(0,1fr) minmax(0,1fr)" : "1fr", gap: 14 }}>
+          <div className="erp-sales-layout" style={{ display: "grid", gridTemplateColumns: monthlySelectedDate ? "minmax(0,1fr) minmax(0,1fr)" : "1fr", gap: 14 }}>
             <div className="sales-card">
               <div className="sales-card-title">{mYear}년 {mMonth}월 일자별 매출</div>
               <div className="sales-summary" style={{ gridTemplateColumns: "repeat(4,1fr)" }}>
@@ -367,7 +367,7 @@ function SalesInner() {
           </div>
           <div className="info-note" style={{ marginBottom: 8 }}>지출·차액은 별도 지출 등록 기능이 없어 미집계 표시됩니다. 차액 열은 엑셀 내보내기에 "매출-등록지출"로 표기됩니다.</div>
 
-          <div style={{ display: "grid", gridTemplateColumns: annualSelectedMonth !== null ? "minmax(0,1fr) minmax(0,1fr)" : "1fr", gap: 14 }}>
+          <div className="erp-sales-layout" style={{ display: "grid", gridTemplateColumns: annualSelectedMonth !== null ? "minmax(0,1fr) minmax(0,1fr)" : "1fr", gap: 14 }}>
             <div className="sales-card">
               <div className="sales-card-title"><span>{aYear}년 월별 집계</span><span style={{ fontSize: 13, color: "#6b7280", fontWeight: 400 }}>연간 {fmt(aTot)}원</span></div>
               <div style={{ overflowX: "auto" }}>

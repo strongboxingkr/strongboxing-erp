@@ -996,7 +996,7 @@ export default function MemberDetailPage() {
             <div className="card" style={{ borderRadius: 8, marginBottom: 12, padding: "16px 18px" }}>
               {/* 파일 업로드 행 */}
               <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 6, fontWeight: 600 }}>파일 추가</div>
-              <div style={{ display: "grid", gridTemplateColumns: "140px 1fr auto", gap: 8, alignItems: "center", marginBottom: 16 }}>
+              <div className="erp-form-action-row" style={{ gap: 8, alignItems: "center", marginBottom: 16 }}>
                 <select className="input" value={fileForm.file_type} onChange={(e) => setFileForm({ ...fileForm, file_type: e.target.value })} style={{ fontSize: 14, height: 36 }}>
                   <option>입관서</option>
                   <option>개인정보동의서</option>
@@ -1174,7 +1174,7 @@ export default function MemberDetailPage() {
 
               {/* 상담기록 추가 */}
               <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 6, fontWeight: 600 }}>상담기록 추가</div>
-              <div style={{ display: "grid", gridTemplateColumns: "140px 1fr auto", gap: 8, alignItems: "center" }}>
+              <div className="erp-form-action-row" style={{ gap: 8, alignItems: "center" }}>
                 <select className="input" value={noteForm.note_type} onChange={(e) => setNoteForm({ ...noteForm, note_type: e.target.value })} style={{ fontSize: 14, height: 36 }}>
                   <option>상담</option>
                   <option>문의</option>

@@ -967,7 +967,7 @@ ${
         </span>
 
         {/* 오른쪽 버튼 그룹 */}
-        <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
+        <div className="erp-member-toolbar-actions">
           <button
             className="btn"
             style={{ background: "#f97316", color: "#fff", height: 32, fontSize: 13, padding: "0 14px" }}
@@ -1671,17 +1671,18 @@ ${
       )}
 
       {/* 테이블 — 고정 헤더 + 내부 스크롤 */}
+      {!embedMode && <p className="mobile-scroll-hint">회원 목록은 좌우로 밀어 나머지 항목을 확인하세요.</p>}
       <div
-        className="card"
+        className="card erp-member-list"
         style={{
           borderRadius: 12,
           padding: 0,
-          overflow: "hidden",
           display: embedMode ? "none" : undefined,
         }}
       >
         {/* 고정 헤더 */}
         <div
+          className="erp-member-grid-row"
           style={{
             display: "grid",
             gridTemplateColumns: memberGridColumns,
@@ -1718,6 +1719,7 @@ ${
             return (
               <div
                 key={m.member_id}
+                className="erp-member-grid-row"
                 style={{
                   display: "grid",
                   gridTemplateColumns: memberGridColumns,

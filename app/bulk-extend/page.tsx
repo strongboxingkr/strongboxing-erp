@@ -66,7 +66,7 @@ export default function BulkExtendPage() {
         <div style={{ fontWeight: 900, fontSize: 20, marginBottom: 24 }}>기간 일괄 연장</div>
 
         {/* 설정 */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 24 }}>
+        <div className="erp-fields-three" style={{ gap: 16, marginBottom: 24 }}>
           {isAdmin && (
             <div>
               <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>지점</div>

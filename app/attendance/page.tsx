@@ -154,6 +154,7 @@ export default function AttendancePage() {
               {loading ? "불러오는 중..." : "출석 기록이 없습니다."}
             </div>
           ) : (
+            <div className="erp-table-scroll" tabIndex={0} role="region" aria-label="출석 목록">
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
                 <tr style={{ background: "#f9fafb" }}>
@@ -190,6 +191,7 @@ export default function AttendancePage() {
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </div>
       </div>

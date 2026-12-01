@@ -133,13 +133,7 @@ export default function FinancePage() {
       <div className="card" style={{ marginBottom: 16 }}>
         <h2>비용 등록</h2>
 
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(4, 1fr)",
-            gap: 12,
-          }}
-        >
+        <div className="erp-fields-four" style={{ gap: 12 }}>
           {isAdminOrOwner ? (
             <select
               className="input"

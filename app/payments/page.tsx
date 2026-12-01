@@ -446,7 +446,7 @@ export default function PaymentsPage() {
       {/* 리뷰환급 모달 */}
       {reviewModal && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <div className="card" style={{ width: 420, maxWidth: "95vw", borderRadius: 24 }}>
+          <div className="card erp-payment-dialog" style={{ width: 420, maxWidth: "95vw", borderRadius: 24 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
               <h2 style={{ margin: 0 }}>리뷰환급 <span style={{ fontSize: 15, color: "#ff4d6d", fontWeight: 700 }}>-20,000원</span></h2>
               <button onClick={() => setReviewModal(false)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 20, color: "var(--muted)" }}>✕</button>
@@ -464,7 +464,7 @@ export default function PaymentsPage() {
                 </div>
               )}
               {reviewForm.member_name && <div style={{ padding: "8px 12px", background: "rgba(255,77,109,0.1)", borderRadius: 8, fontWeight: 700, color: "#ff4d6d" }}>선택됨: {reviewForm.member_name}</div>}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+              <div className="erp-fields-three" style={{ gap: 8 }}>
                 {(["CARD", "CASH", "TRANSFER"] as const).map(m => (
                   <button key={m} className={reviewForm.payment_method === m ? "btn" : "btn secondary"} onClick={() => setReviewForm({ ...reviewForm, payment_method: m })}>{METHOD_LABEL[m]}</button>
                 ))}
@@ -497,7 +497,7 @@ export default function PaymentsPage() {
       {/* 비회원 결제 모달 */}
       {guestModal && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <div className="card" style={{ width: 420, maxWidth: "95vw", borderRadius: 24 }}>
+          <div className="card erp-payment-dialog" style={{ width: 420, maxWidth: "95vw", borderRadius: 24 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
               <h2 style={{ margin: 0 }}>비회원 결제</h2>
               <button onClick={() => setGuestModal(false)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 20, color: "var(--muted)" }}>✕</button>
@@ -526,7 +526,7 @@ export default function PaymentsPage() {
                 {products.map((p: any) => <option key={p.option_id} value={p.option_name}>{p.option_name}</option>)}
               </select>
               <input className="input" type="number" placeholder="결제금액" value={guestForm.final_amount} onChange={e => { if (guestPending) return; setGuestForm({ ...guestForm, final_amount: e.target.value }); setGuestIdempotencyKey(crypto.randomUUID()); }} disabled={!!guestPending} />
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+              <div className="erp-fields-three" style={{ gap: 8 }}>
                 {(["CARD", "CASH", "TRANSFER"] as const).map(m => (
                   <button key={m} className={guestForm.payment_method === m ? "btn" : "btn secondary"} onClick={() => setGuestForm({ ...guestForm, payment_method: m })}>{METHOD_LABEL[m]}</button>
                 ))}
@@ -603,7 +603,7 @@ export default function PaymentsPage() {
       {/* 결제 수정 모달 */}
       {editTarget && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <div className="card" style={{ width: 440, maxWidth: "95vw", borderRadius: 24 }}>
+          <div className="card erp-payment-dialog" style={{ width: 440, maxWidth: "95vw", borderRadius: 24 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
               <h2 style={{ margin: 0 }}>결제 수정 — {editTarget.name}</h2>
               <button onClick={() => setEditTarget(null)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 20, color: "var(--muted)" }}>✕</button>
@@ -611,7 +611,7 @@ export default function PaymentsPage() {
             <div style={{ display: "grid", gap: 12 }}>
               <input className="input" placeholder="상품명" value={editForm.product_name} onChange={e => setEditForm({ ...editForm, product_name: e.target.value })} />
               <input className="input" type="number" placeholder="결제금액" value={editForm.final_amount} onChange={e => setEditForm({ ...editForm, final_amount: e.target.value })} />
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+              <div className="erp-fields-three" style={{ gap: 8 }}>
                 {(["CARD", "CASH", "TRANSFER"] as const).map(m => (
                   <button key={m} className={editForm.payment_method === m ? "btn" : "btn secondary"} onClick={() => setEditForm({ ...editForm, payment_method: m })}>
                     {METHOD_LABEL[m]}

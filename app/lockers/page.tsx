@@ -232,6 +232,7 @@ export default function LockersPage() {
 
           {/* 현재 구역 목록 */}
           {zones.length > 0 && (
+            <div className="erp-table-scroll" tabIndex={0} role="region" aria-label="락커 구역 목록">
             <table className="table" style={{ marginBottom: 20 }}>
               <thead>
                 <tr>
@@ -290,11 +291,12 @@ export default function LockersPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           )}
 
           {/* 새 구역 추가 */}
           <div style={{ fontWeight: 700, marginBottom: 10, fontSize: 14 }}>새 구역 추가</div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 80px 80px 80px", gap: 8, alignItems: "end" }}>
+          <div className="erp-locker-zone-fields" style={{ gap: 8, alignItems: "end" }}>
             <div>
               <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 4 }}>구역명 (예: A구역, 남성)</div>
               <input className="input" value={zoneForm.zone_name} onChange={(e) => setZoneForm({ ...zoneForm, zone_name: e.target.value })} placeholder="A구역" />
