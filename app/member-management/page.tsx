@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, Suspense } from "react";
+import { useEffect, useState, useCallback, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
@@ -17,6 +17,7 @@ type Row = {
   status: string;
   product_name: string | null;
   alert_type: string | null;
+  history_date?: string | null;
 };
 
 // defaults — overridden by UI state below
@@ -34,6 +35,8 @@ const getAlertBadgeStyle = (alert_type: string | null) => {
 
 type Tab = "전체" | "만료 예정" | "횟수 부족" | "만료·소진";
 const TABS: Tab[] = ["전체", "만료 예정", "횟수 부족", "만료·소진"];
+const HISTORY_PERIODS = [["7", "최근 7일"], ["30", "최근 30일"], ["all", "전체 이력"]] as const;
+const isHistoryRow = (row: Row) => row.alert_type === "기간 만료" || row.alert_type === "횟수 소진";
 
 function MemberManagementInner() {
   const router = useRouter();
@@ -49,12 +52,17 @@ function MemberManagementInner() {
   const [loading, setLoading] = useState(false);
   const [expiryDays, setExpiryDays] = useState(DEFAULT_EXPIRY_DAYS);
   const [countThreshold, setCountThreshold] = useState(DEFAULT_COUNT_THRESHOLD);
+  const [history, setHistory] = useState<(typeof HISTORY_PERIODS)[number][0]>("30");
+  const [error, setError] = useState("");
   const [modalRow, setModalRow] = useState<Row | null>(null);
+  const requestId = useRef(0);
 
   const isAdminOrOwner = user?.role === "ADMIN" || user?.role === "OWNER";
 
   const load = useCallback(async (currentUser = user, currentBranch = branch, days = expiryDays, threshold = countThreshold) => {
+    const request = ++requestId.current;
     setLoading(true);
+    setError("");
     let url = "/api/member-management";
     const params: string[] = [];
     if (currentUser && currentUser.role !== "ADMIN" && currentUser.role !== "OWNER") {
@@ -64,79 +72,52 @@ function MemberManagementInner() {
     }
     params.push(`days=${days}`);
     params.push(`count_threshold=${threshold}`);
+    params.push(`history=${history}`);
     url += "?" + params.join("&");
-    const res = await apiFetch(url);
-    const data = await res.json();
-    setRows(data.rows || []);
-    setLoading(false);
-  }, [user, branch, expiryDays, countThreshold]);
+    try {
+      const res = await apiFetch(url);
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error();
+      if (request === requestId.current) setRows(data.rows || []);
+    } catch {
+      if (request === requestId.current) {
+        setRows([]);
+        setError("회원권 목록을 불러오지 못했습니다. 새로고침으로 다시 시도해주세요.");
+      }
+    } finally {
+      if (request === requestId.current) setLoading(false);
+    }
+  }, [user, branch, expiryDays, countThreshold, history]);
 
   useEffect(() => {
     const savedUser = localStorage.getItem("user");
     const u = savedUser ? JSON.parse(savedUser) : null;
     setUser(u);
     apiFetch("/api/settings?option_type=BRANCH").then(r => r.json()).then(d => setBranches(d.rows || []));
-    load(u, "전체");
   }, []);
 
   useEffect(() => {
-    if (user) load(user, branch);
-  }, [branch]);
-
-  useEffect(() => {
-    if (user) load(user, branch, expiryDays, countThreshold);
-  }, [expiryDays, countThreshold]);
+    if (user) void load();
+  }, [user, load]);
 
   const handleMemberClick = (member_id: number) => {
     router.push(`/members?member_id=${member_id}`);
   };
 
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const limitDate = new Date(); limitDate.setDate(limitDate.getDate() + expiryDays);
-  const limitDateStr = limitDate.toISOString().slice(0, 10);
+  const expiryRows = rows.filter(r => r.pass_type === "PERIOD" && !isHistoryRow(r));
+  const lowCountRows = rows.filter(r => r.pass_type === "COUNT" && !isHistoryRow(r));
+  const historyRows = rows.filter(isHistoryRow);
 
-  const filterRows = (all: Row[]): Row[] => {
-    let filtered = all;
-    if (tab === "만료 예정") {
-      filtered = all.filter(r =>
-        r.pass_type === "PERIOD" &&
-        r.end_date &&
-        r.end_date.slice(0, 10) >= todayStr &&
-        (expiryDays === 0 ? r.end_date.slice(0, 10) === todayStr : r.end_date.slice(0, 10) <= limitDateStr)
-      );
-    } else if (tab === "횟수 부족") {
-      filtered = all.filter(r =>
-        r.pass_type === "COUNT" &&
-        r.remaining_count !== null &&
-        r.remaining_count > 0 &&
-        r.remaining_count <= countThreshold
-      );
-    } else if (tab === "만료·소진") {
-      filtered = all.filter(r =>
-        (r.pass_type === "PERIOD" && r.end_date && r.end_date.slice(0, 10) < todayStr) ||
-        (r.pass_type === "COUNT" && (r.remaining_count === 0 || r.remaining_count === null))
-      );
-    }
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      filtered = filtered.filter(r =>
-        r.name.toLowerCase().includes(q) || (r.phone || "").replace(/-/g, "").includes(q.replace(/-/g, ""))
-      );
-    }
-    return filtered;
+  const tabs = {
+    "전체": rows,
+    "만료 예정": expiryRows,
+    "횟수 부족": lowCountRows,
+    "만료·소진": historyRows,
   };
-
-  const displayRows = filterRows(rows);
-
-  const tabCounts: Record<Tab, number> = {
-    "전체": filterRows(rows).length,
-    "만료 예정": rows.filter(r => r.pass_type === "PERIOD" && r.end_date && r.end_date.slice(0, 10) >= todayStr && r.end_date.slice(0, 10) <= limitDateStr).length,
-    "횟수 부족": rows.filter(r => r.pass_type === "COUNT" && r.remaining_count !== null && r.remaining_count > 0 && r.remaining_count <= countThreshold).length,
-    "만료·소진": rows.filter(r =>
-      (r.pass_type === "PERIOD" && r.end_date && r.end_date.slice(0, 10) < todayStr) ||
-      (r.pass_type === "COUNT" && (r.remaining_count === 0 || r.remaining_count === null))
-    ).length,
-  };
+  const q = search.trim().toLowerCase();
+  const displayRows = (tabs[tab] || rows).filter(r =>
+    !q || r.name.toLowerCase().includes(q) || (r.phone || "").replace(/-/g, "").includes(q.replace(/-/g, ""))
+  );
 
   return (
     <AppShell title="회원권 관리">
@@ -206,7 +187,17 @@ function MemberManagementInner() {
 
       {/* 조회 기준 필터 */}
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 10, padding: "10px 12px", background: "#f8faff", border: "1px solid #e2e5eb", borderRadius: 8, fontSize: 13 }}>
-        <span style={{ color: "#6b7280", whiteSpace: "nowrap", fontWeight: 600 }}>기간권 만료</span>
+        {tab === "만료·소진" ? (
+          <>
+            <label style={{ fontWeight: 600 }}>만료·소진 조회 기간{" "}
+              <select value={history} onChange={(e) => setHistory(e.target.value as typeof history)}>
+                {HISTORY_PERIODS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <span style={{ color: "#6b7280", fontSize: 12 }}>만료일 또는 마지막 회차 사용일 기준</span>
+          </>
+        ) : <>
+        <span style={{ color: "#6b7280", whiteSpace: "nowrap", fontWeight: 600 }}>기간권 만료 예정</span>
         {[0, 3, 7, 10, 14, 20, 30].map(d => (
           <button key={d}
             onClick={() => setExpiryDays(d === 0 ? 0 : d)}
@@ -230,6 +221,7 @@ function MemberManagementInner() {
           {[1, 2, 3, 5, 10].map(n => <option key={n} value={n}>{n}회 이하</option>)}
         </select>
         <span style={{ color: "#9ca3af", fontSize: 12, marginLeft: 4 }}>휴회·삭제·미래 시작 회원 제외</span>
+        </>}
       </div>
 
       {/* 탭 + 목록 */}
@@ -237,13 +229,15 @@ function MemberManagementInner() {
         <div className="mm-tabs">
           {TABS.map(t => (
             <button key={t} className={`mm-tab${tab === t ? " active" : ""}`} onClick={() => setTab(t)}>
-              {t}<span className="mm-tab-count">{tabCounts[t]}</span>
+              {t}<span className="mm-tab-count">{tabs[t].length}</span>
             </button>
           ))}
         </div>
 
         {loading ? (
           <div className="mm-empty">불러오는 중...</div>
+        ) : error ? (
+          <div className="mm-empty" role="alert">{error}</div>
         ) : displayRows.length === 0 ? (
           <div className="mm-empty">해당하는 회원이 없습니다.</div>
         ) : (
@@ -283,6 +277,9 @@ function MemberManagementInner() {
                       <span className="mm-badge" style={{ background: bg, color }}>
                         {r.alert_type || "—"}
                       </span>
+                      {isHistoryRow(r) && <div style={{ fontSize: 11, color: "#6b7280", marginTop: 4 }}>
+                        {r.history_date?.slice(0, 10) || "기준일 기록 없음"}
+                      </div>}
                     </td>
                     <td>
                       <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
