@@ -1,5 +1,6 @@
 ﻿import { NextResponse } from "next/server";
 import pool from "@/lib/db";
+import { VALID_COUNT_PASS_SQL } from "@/lib/count-pass-alerts";
 import { getUserFromRequest, isAdminOrOwner } from "@/lib/auth";
 
 export async function GET(req: Request) {
@@ -81,8 +82,8 @@ export async function GET(req: Request) {
       FROM members
       WHERE status = 'ACTIVE'
       AND (
-        end_date <= DATE_ADD(CURDATE(), INTERVAL 7 DAY)
-        OR (pass_type = 'COUNT' AND remaining_count <= 3)
+        (COALESCE(pass_type, '') <> 'COUNT' AND end_date <= DATE_ADD(CURDATE(), INTERVAL 7 DAY))
+        OR (${VALID_COUNT_PASS_SQL} AND (remaining_count <= 3 OR end_date <= DATE_ADD(CURDATE(), INTERVAL 7 DAY)))
       )
       ${branchFilter}
       ORDER BY end_date ASC

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
+import { VALID_COUNT_PASS_SQL } from "@/lib/count-pass-alerts";
 import { getUserFromRequest, canAccessBranch } from "@/lib/auth";
 
 const branchNames = ["철산점", "목동점", "개봉점", "신정점"];
@@ -138,7 +139,7 @@ export async function GET(req: Request) {
       WHERE status != 'REST'
       AND (
         (pass_type != 'COUNT' AND end_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY))
-        OR (pass_type = 'COUNT' AND remaining_count > 0 AND remaining_count <= 3)
+        OR (${VALID_COUNT_PASS_SQL} AND remaining_count > 0 AND remaining_count <= 3)
       )
       ${branchFilter}
       `,
@@ -294,12 +295,13 @@ export async function GET(req: Request) {
 
     const [branchAlertRaw]: any = await pool.query(
       `
-      SELECT branch_name, COUNT(*) AS alert_members
+      SELECT branch_name, COUNT(*) AS alert_members,
+             COUNT(CASE WHEN ${VALID_COUNT_PASS_SQL} AND remaining_count <= 3 THEN 1 END) AS low_count_members
       FROM members
       WHERE status = 'ACTIVE'
       AND (
-        end_date <= DATE_ADD(CURDATE(), INTERVAL 7 DAY)
-        OR (pass_type = 'COUNT' AND remaining_count <= 3)
+        (COALESCE(pass_type, '') <> 'COUNT' AND end_date <= DATE_ADD(CURDATE(), INTERVAL 7 DAY))
+        OR (${VALID_COUNT_PASS_SQL} AND (remaining_count <= 3 OR end_date <= DATE_ADD(CURDATE(), INTERVAL 7 DAY)))
       )
       GROUP BY branch_name
       `
@@ -382,6 +384,7 @@ export async function GET(req: Request) {
         expiring_soon: pick(branchExpiringSoonRaw, branchName, "expiring_soon"),
         rereg_rate: reregRate,
         alert_members: pick(branchAlertRaw, branchName, "alert_members"),
+        low_count_members: pick(branchAlertRaw, branchName, "low_count_members"),
         };
       })
       .sort((a, b) => b.sales - a.sales);

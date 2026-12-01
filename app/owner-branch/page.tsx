@@ -223,7 +223,7 @@ function OwnerBranchPageInner() {
             </Link>
             <Link href={`/members?branch=${encodeURIComponent(branch)}&filter=low_count`} style={{ ...S.statCell, borderLeft: "1px solid #f1f5f9", borderTop: "1px solid #f1f5f9" }}>
               <div style={S.metricLbl}>잔여 횟수 부족</div>
-              <div style={S.statVal}>{isLoaded ? (branchData?.alert_members ?? "—") : "—"}</div>
+              <div style={S.statVal}>{isLoaded ? (branchData?.low_count_members ?? "—") : "—"}</div>
             </Link>
           </div>
         </div>

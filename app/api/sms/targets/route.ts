@@ -1,5 +1,6 @@
 ﻿import { NextResponse } from "next/server";
 import pool from "@/lib/db";
+import { VALID_COUNT_PASS_SQL } from "@/lib/count-pass-alerts";
 import { getUserFromRequest, isAdminOrOwner } from "@/lib/auth";
 
 export async function GET(req: Request) {
@@ -63,7 +64,7 @@ export async function GET(req: Request) {
     if (target_type === "LOW_COUNT") {
       sql += `
         AND branch_name = ?
-        AND pass_type = 'COUNT'
+        AND ${VALID_COUNT_PASS_SQL}
         AND remaining_count <= 3
       `;
       params.push(branch_name);

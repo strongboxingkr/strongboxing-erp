@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
+import { VALID_COUNT_PASS_SQL } from "@/lib/count-pass-alerts";
 import { getUserFromRequest, canAccessBranch } from "@/lib/auth";
 
 export async function GET(req: Request) {
@@ -27,7 +28,7 @@ export async function GET(req: Request) {
       WHERE status = 'ACTIVE'
       AND (
         (pass_type = 'DATE' AND DATE(end_date) BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 3 DAY))
-        OR (pass_type = 'COUNT' AND remaining_count <= 3)
+        OR (${VALID_COUNT_PASS_SQL} AND remaining_count <= 3)
       )
     `;
 

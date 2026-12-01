@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
+import { VALID_COUNT_PASS_SQL } from "@/lib/count-pass-alerts";
 import { SolapiMessageService } from "solapi";
 import { getUserFromRequest, isAdminOrOwner } from "@/lib/auth";
 import { kstToday } from "@/lib/membership-ops";
@@ -75,7 +76,7 @@ export async function GET(req: Request) {
         const count = rule.count_threshold ?? 3;
         const [rows]: any = await pool.query(`
           SELECT branch_name, name, phone, end_date, remaining_count
-          FROM members WHERE status = 'ACTIVE' AND pass_type = 'COUNT' AND remaining_count <= ?
+          FROM members WHERE ${VALID_COUNT_PASS_SQL} AND remaining_count <= ?
         `, [count]);
         targets = rows;
       }

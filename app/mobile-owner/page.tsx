@@ -102,7 +102,7 @@ export default function MobileOwnerPage() {
       const branchQ = branch !== "전체" ? `&branch_name=${encodeURIComponent(branch)}` : "";
       const [expRes, cntRes] = await Promise.all([
         apiFetch(`/api/members?status=ACTIVE&expiring=3${branchQ}`),
-        apiFetch(`/api/members?status=ACTIVE&pass_type=COUNT${branchQ}`),
+        apiFetch(`/api/members/low-count?count=1${branchQ}`),
       ]);
       const [expJson, cntJson] = await Promise.all([expRes.json(), cntRes.json()]);
       if (reqId.current !== id) return;
@@ -113,13 +113,8 @@ export default function MobileOwnerPage() {
         const e = new Date(m.end_date).setHours(0, 0, 0, 0);
         return e >= todayMs && e <= threeDaysMs;
       });
-      const todayDate = new Date(new Date().setHours(0,0,0,0));
-      const lowRows = (cntJson.rows || []).filter((m: any) =>
-        Number(m.remaining_count ?? 0) <= 1 &&
-        (!m.end_date || new Date(m.end_date) >= todayDate)
-      );
       setNearExpiring(nearRows);
-      setLowCount(lowRows);
+      setLowCount(cntJson.rows || []);
     } catch {}
   }, [startDate, endDate, branch]);
 
