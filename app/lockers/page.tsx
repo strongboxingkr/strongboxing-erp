@@ -345,7 +345,7 @@ export default function LockersPage() {
             });
             const zoneUsed = lockers.filter((l) => l.locker_zone === zone.zone_name && l.member_name).length;
             return (
-              <div key={zone.zone_id} style={{ flex: "1 1 360px", minWidth: 300 }}>
+              <div key={zone.zone_id} className="locker-zone">
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
                   <div style={{ fontWeight: 900, fontSize: 15, background: "var(--accent)", color: "#fff", width: 26, height: 26, borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                     {zone.zone_name.charAt(0)}
@@ -355,7 +355,8 @@ export default function LockersPage() {
                     <div style={{ fontSize: 11, color: "var(--muted)" }}>사용 {zoneUsed} / {nums.length}</div>
                   </div>
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: `repeat(${COLS}, 1fr)`, gap: 4 }}>
+                <div className="mobile-scroll-hint">락커 배열은 좌우로 밀어 확인하세요.</div>
+                <div className="locker-zone-scroll" style={{ display: "grid", gridTemplateColumns: `repeat(${COLS}, minmax(var(--locker-cell-min, 0px), 1fr))`, gap: 4 }}>
                   {nums.map((no, idx) => {
                     if (no === null) return <div key={`empty-${idx}`} />;
                     const locker = getLocker(no, zone.zone_name);
@@ -385,7 +386,7 @@ export default function LockersPage() {
                         <div style={{ fontSize: 12, fontWeight: 900, color: textColor }}>{no}</div>
                         {used && (
                           <>
-                            <div style={{ fontSize: 9, fontWeight: 700, marginTop: 2, color: "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{locker.member_name}</div>
+                            <div className="locker-member-name">{locker.member_name}</div>
                             <div style={{ fontSize: 8, color: hasLuggage ? "#ec4899" : expired ? "#ef4444" : "var(--muted)", marginTop: 1 }}>
                               {locker.end_date?.slice(0, 10)}
                             </div>

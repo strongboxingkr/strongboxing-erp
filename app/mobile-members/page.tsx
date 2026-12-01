@@ -339,11 +339,11 @@ export default function MobileMembersPage() {
                 <input className="input" type="number" placeholder="남은 횟수" value={form.remaining_count}
                   onChange={(e) => setForm({ ...form, remaining_count: Number(e.target.value) })} />
               )}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                <input className="input" type="date" value={form.start_date}
-                  onChange={(e) => setForm({ ...form, start_date: e.target.value })} />
-                <input className="input" type="date" value={form.end_date}
-                  onChange={(e) => setForm({ ...form, end_date: e.target.value })} />
+              <div className="mobile-form-pair">
+                <label>시작일<input className="input" type="date" value={form.start_date}
+                  onChange={(e) => setForm({ ...form, start_date: e.target.value })} /></label>
+                <label>종료일<input className="input" type="date" value={form.end_date}
+                  onChange={(e) => setForm({ ...form, end_date: e.target.value })} /></label>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                 <input className="input" placeholder="락카번호" value={form.locker_no}
@@ -490,14 +490,12 @@ export default function MobileMembersPage() {
         )}
       </div>
 
-      <div style={{ height: 90 }} />
+      <div style={{ height: "calc(90px + env(safe-area-inset-bottom, 0px))" }} />
 
       {/* 하단 고정 메뉴 */}
-      <nav style={{
+      <nav className="director-mobile-nav" aria-label="모바일 메뉴" style={{
         position: "fixed", bottom: 0, left: 0, right: 0,
-        background: "#fff", borderTop: "1px solid #e2e8f0",
         display: "grid", gridTemplateColumns: "repeat(5, 1fr)",
-        paddingBottom: "env(safe-area-inset-bottom, 6px)",
         zIndex: 999,
       }}>
         {(isAdminOrOwner ? [
@@ -517,7 +515,7 @@ export default function MobileMembersPage() {
             display: "flex", flexDirection: "column", alignItems: "center",
             justifyContent: "center", padding: "8px 0",
             fontSize: 11, fontWeight: 600, textDecoration: "none",
-            color: (item as any).active ? "#2563eb" : "#94a3b8",
+            color: (item as any).active ? "#2563eb" : "#64748b",
           }}>
             {item.label}
           </Link>

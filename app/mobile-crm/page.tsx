@@ -100,7 +100,7 @@ export default function MobileCrmPage() {
         minHeight: "100vh",
         background: "var(--bg)",
         color: "var(--text)",
-        padding: "18px 18px 90px",
+        padding: "18px 18px calc(90px + env(safe-area-inset-bottom, 0px))",
       }}
     >
       <div style={{ marginBottom: 18 }}>
@@ -387,16 +387,16 @@ export default function MobileCrmPage() {
       </div>
 
       <div
+        className="director-mobile-nav"
+        role="navigation"
+        aria-label="관장 모바일 메뉴"
         style={{
           position: "fixed",
           bottom: 0,
           left: 0,
           right: 0,
-          background: "var(--panel2)",
-          borderTop: "1px solid #1f2937",
           display: "grid",
           gridTemplateColumns: "repeat(5, 1fr)",
-          padding: "10px 0",
           zIndex: 999,
         }}
       >
@@ -420,7 +420,7 @@ export default function MobileCrmPage() {
         href="/mobile-crm"
         style={{
             ...tabStyle,
-            color: "#2ee59d",
+            color: "#2563eb",
             fontWeight: 900,
         }}
         >
@@ -433,7 +433,7 @@ export default function MobileCrmPage() {
 
 const tabStyle = {
   textAlign: "center" as const,
-  color: "white",
+  color: "#64748b",
   textDecoration: "none",
   fontSize: 12,
 };

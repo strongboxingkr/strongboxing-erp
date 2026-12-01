@@ -110,13 +110,7 @@ useEffect(() => {
   return (
     <AppShell title="일일 마감">
       <div className="card" style={{ marginBottom: 16 }}>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr auto",
-            gap: 12,
-          }}
-        >
+        <div className="mobile-closing-filters">
           {isAdminOrOwner ? (
             <select
               className="input"
@@ -146,14 +140,7 @@ useEffect(() => {
         </div>
       </div>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(4, 1fr)",
-          gap: 16,
-          marginBottom: 16,
-        }}
-      >
+      <div className="mobile-closing-cards">
         {cards.map(([title, value]) => (
           <div className="card" key={title}>
             <h3>{title}</h3>

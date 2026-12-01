@@ -224,7 +224,7 @@ export default function MobileMemberDetailPage() {
         minHeight: "100vh",
         background: "var(--bg)",
         color: "var(--text)",
-        padding: "18px 18px 90px",
+        padding: "18px 18px calc(90px + env(safe-area-inset-bottom, 0px))",
       }}
     >
       <div style={{ marginBottom: 18 }}>
@@ -481,16 +481,16 @@ export default function MobileMemberDetailPage() {
       </div>
 
       <div
+        className="director-mobile-nav"
+        role="navigation"
+        aria-label="관장 모바일 메뉴"
         style={{
           position: "fixed",
           bottom: 0,
           left: 0,
           right: 0,
-          background: "var(--panel2)",
-          borderTop: "1px solid #1f2937",
           display: "grid",
           gridTemplateColumns: "repeat(5, 1fr)",
-          padding: "10px 0",
           zIndex: 999,
         }}
       >
@@ -499,7 +499,7 @@ export default function MobileMemberDetailPage() {
         </Link>
         <Link
           href="/mobile-members"
-          style={{ ...tabStyle, color: "#2ee59d", fontWeight: 900 }}
+          style={{ ...tabStyle, color: "#2563eb", fontWeight: 900 }}
         >
           회원
         </Link>
@@ -534,7 +534,7 @@ function Info({ label, value }: { label: string; value: any }) {
 
 const tabStyle = {
   textAlign: "center" as const,
-  color: "white",
+  color: "#64748b",
   textDecoration: "none",
   fontSize: 12,
 };

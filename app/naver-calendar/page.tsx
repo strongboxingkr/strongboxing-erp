@@ -187,6 +187,11 @@ export default function NaverCalendarPage() {
         .cal-outer { background:#fff; border:1px solid #e2e5eb; border-radius:10px; overflow:hidden; box-shadow:0 1px 4px rgba(0,0,0,.06); }
         .cal-layout { display:grid; grid-template-columns:minmax(0,3fr) 2fr; align-items:start; }
         @media(max-width:860px){ .cal-layout { grid-template-columns:1fr; } }
+        .cal-reservation-edit { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 16px; }
+        @media(max-width:640px){
+          .cal-reservation-edit { grid-template-columns:minmax(0,1fr); }
+          .cal-reservation-edit .input { box-sizing:border-box; min-width:0; min-height:44px; font-size:16px; }
+        }
 
         /* ── 달력 (react-calendar) ── */
         .cal-wrap .react-calendar { width:100%; border:none; background:#fff; font-family:inherit; }
@@ -399,7 +404,7 @@ export default function NaverCalendarPage() {
                 )}
 
                 {/* 기본 정보 */}
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 16px" }}>
+                <div className="cal-reservation-edit">
                   <div className="field-row">
                     <div className="field-label">이름</div>
                     <input className="input" style={{ height: 36, fontSize: 14 }}

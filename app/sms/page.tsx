@@ -869,7 +869,8 @@ export default function SmsPage() {
           </div>
 
           {/* 테이블 */}
-          <div style={{ overflowX: "auto", borderRadius: 10, border: "1px solid var(--line, #e5e7eb)" }}>
+          <p className="mobile-scroll-hint">문자 발송 이력은 표를 좌우로 밀어 확인하세요.</p>
+          <div className="mobile-sms-history" style={{ overflowX: "auto", borderRadius: 10, border: "1px solid var(--line, #e5e7eb)" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
                 <tr style={{ background: "var(--surface2, #f9fafb)", borderBottom: "1px solid var(--line, #e5e7eb)" }}>
@@ -902,7 +903,7 @@ export default function SmsPage() {
                     </td>
                     <td style={{ padding: "9px 12px" }}>{log.receiver_name || ""}</td>
                     <td style={{ padding: "9px 12px", whiteSpace: "nowrap" }}>{log.receiver_phone || ""}</td>
-                    <td style={{ padding: "9px 12px", maxWidth: 240, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={log.message}>{log.message || ""}</td>
+                    <td className="sms-history-message" style={{ padding: "9px 12px", maxWidth: 240, overflow: "hidden", textOverflow: "ellipsis" }} title={log.message}>{log.message || ""}</td>
                     <td style={{ padding: "9px 12px" }}>
                       <span style={{
                         display: "inline-block", padding: "2px 8px", borderRadius: 4, fontSize: 11, fontWeight: 600,

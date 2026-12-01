@@ -247,6 +247,69 @@ tr:hover td {
   width: 100%;
 }
 
+.director-mobile-nav {
+  padding: 0 0 env(safe-area-inset-bottom, 0px);
+  background: #fff;
+  border-top: 1px solid #e2e8f0;
+}
+
+.director-mobile-nav > a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding-inline: 2px;
+}
+
+.mobile-form-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mobile-form-pair label { display: grid; gap: 4px; min-width: 0; font-size: 12px; }
+.mobile-form-pair .input { box-sizing: border-box; min-width: 0; max-width: 100%; }
+.mobile-closing-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; }
+.mobile-closing-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.locker-zone { flex: 1 1 360px; min-width: 300px; }
+.locker-zone-scroll { overflow-x: auto; }
+.locker-member-name { font-size: 9px; font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mobile-scroll-hint { display: none; }
+
+@media (max-width: 640px) {
+  .mobile-form-pair input[type="date"],
+  .mobile-form-pair input[type="time"],
+  .mobile-closing-filters input[type="date"] {
+    display: block;
+    -webkit-appearance: none;
+    appearance: none;
+    min-height: 44px;
+    padding-inline: 6px;
+    font-size: 16px;
+  }
+  .mobile-form-pair input::-webkit-date-and-time-value,
+  .mobile-closing-filters input::-webkit-date-and-time-value {
+    min-width: 0;
+    margin: 0;
+    text-align: center;
+  }
+  .mobile-closing-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .mobile-closing-filters .input { min-width: 0; max-width: 100%; }
+  .mobile-closing-filters > .btn { grid-column: 1 / -1; }
+  .mobile-closing-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .mobile-closing-cards .num { overflow-wrap: anywhere; }
+  .locker-zone { flex-basis: 100%; min-width: 0; max-width: 100%; --locker-cell-min: 56px; }
+  .locker-zone .locker-member-name { font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
+  .mobile-scroll-hint { display: block; margin: 0 0 8px; color: var(--muted); font-size: 12px; }
+  .mobile-sms-history { max-width: 100%; }
+  .mobile-sms-history table { min-width: 660px; }
+  .mobile-sms-history .sms-history-message {
+    min-width: 160px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(37,99,235,0.08);

@@ -215,11 +215,11 @@ export default function MobileBranchPage() {
                   <option>전화문의</option><option>인스타</option><option>블로그</option>
                   <option>지인</option><option>현장문의</option>
                 </select>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                  <input className="input" type="date" value={consultForm.reservation_date}
-                    onChange={(e) => setConsultForm({ ...consultForm, reservation_date: e.target.value })} />
-                  <input className="input" type="time" value={consultForm.reservation_time}
-                    onChange={(e) => setConsultForm({ ...consultForm, reservation_time: e.target.value })} />
+                <div className="mobile-form-pair">
+                  <label>예약일<input className="input" type="date" value={consultForm.reservation_date}
+                    onChange={(e) => setConsultForm({ ...consultForm, reservation_date: e.target.value })} /></label>
+                  <label>예약 시간<input className="input" type="time" value={consultForm.reservation_time}
+                    onChange={(e) => setConsultForm({ ...consultForm, reservation_time: e.target.value })} /></label>
                 </div>
                 <textarea className="input" placeholder="메모" value={consultForm.memo}
                   onChange={(e) => setConsultForm({ ...consultForm, memo: e.target.value })}
@@ -383,7 +383,7 @@ export default function MobileBranchPage() {
       </div>
 
       {/* 하단 탭바 */}
-      <nav style={s.nav}>
+      <nav className="director-mobile-nav" aria-label="관장 모바일 메뉴" style={s.nav}>
         <NavLinks active="home" />
       </nav>
     </div>
@@ -446,9 +446,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   nav: {
     position: "fixed", bottom: 0, left: 0, right: 0,
-    background: "#fff", borderTop: "1px solid #e2e8f0",
     display: "grid", gridTemplateColumns: "repeat(5, 1fr)",
-    paddingBottom: "env(safe-area-inset-bottom, 6px)",
     zIndex: 999,
   },
 };
