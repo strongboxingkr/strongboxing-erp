@@ -72,7 +72,7 @@ export default function LoginPage() {
       localStorage.setItem("user", JSON.stringify(data.user));
       alert(`${data.user.name}님 로그인 성공`);
       const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-      if (isMobile) {
+      if (isMobile && data.user.role !== "DIRECTOR") {
         window.location.replace(data.user.role === "OWNER" || data.user.role === "ADMIN" ? "/mobile-owner" : "/mobile-branch");
       } else {
         const role = data.user.role;
