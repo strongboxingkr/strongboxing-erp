@@ -1945,6 +1945,7 @@ export default function MemberDetailPage() {
                     start_date: editForm.start_date,
                     end_date: editForm.end_date,
                     remaining_count: editForm.remaining_count,
+                    remaining_count_changed: Number(editForm.remaining_count) !== Number(data.member.remaining_count ?? 0),
                     has_uniform: editForm.has_sportswear,
                     has_locker: editForm.has_locker,
                     attendance_sms_enabled: editForm.has_sms,

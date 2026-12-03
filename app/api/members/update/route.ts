@@ -71,6 +71,14 @@ export async function POST(req: Request) {
     }
 
     const oldMember = oldRows[0];
+    if (!canAccessBranch(user.role, user.branch_name, oldMember.branch_name)) {
+      return NextResponse.json({ success: false, message: "해당 지점에 대한 권한이 없습니다." }, { status: 403 });
+    }
+    const editRemainingCount = body.remaining_count_changed === true;
+    if (editRemainingCount && (!Number.isSafeInteger(remaining_count) || remaining_count < 0)) {
+      return NextResponse.json({ success: false, message: "잔여횟수는 0 이상의 정수로 입력해주세요." }, { status: 400 });
+    }
+    const nextRemainingCount = editRemainingCount || body.payment_changed ? remaining_count ?? null : null;
     const phoneLast4 = String(phone || oldMember.phone || "").slice(-4);
     // checkin_code 형식 검증: 숫자 1~8자리
     const rawCode = checkin_code || oldMember.checkin_code || phoneLast4;
@@ -118,7 +126,7 @@ export async function POST(req: Request) {
       async (conn) => {
         await conn.query(
           `UPDATE members SET branch_name=?,name=?,phone=?,phone_last4=?,checkin_code=?,product_name=?,
-           pass_type=?,weekly_limit=?,remaining_count=?,start_date=?,end_date=?,status=?,memo=?,locker_no=?,member_no=?,
+           pass_type=?,weekly_limit=?,remaining_count=COALESCE(?,remaining_count),start_date=?,end_date=?,status=?,memo=?,locker_no=?,member_no=?,
            gender=?,birth_date=?,emergency_contact=?,address=?,join_date=?,staff_name=?,
            attendance_sms_enabled=?,checkin_sms_enabled=?,checkout_sms_enabled=?,has_uniform=?,has_locker=?
            WHERE member_id=?`,
@@ -126,7 +134,7 @@ export async function POST(req: Request) {
             finalBranch, finalName, phone || oldMember.phone, phoneLast4, finalCheckinCode,
             product_name || oldMember.product_name, pass_type || oldMember.pass_type || "PERIOD",
             Object.prototype.hasOwnProperty.call(body, "weekly_limit") ? (weekly_limit ?? null) : oldMember.weekly_limit,
-            body.payment_changed ? (remaining_count ?? oldMember.remaining_count) : oldMember.remaining_count, finalStartDate, finalEndDate, finalStatus,
+            nextRemainingCount, finalStartDate, finalEndDate, finalStatus,
             memo ?? oldMember.memo, finalLockerNo, member_no ?? oldMember.member_no, finalGender,
             toDate(birth_date || oldMember.birth_date), emergency_contact ?? oldMember.emergency_contact,
             address ?? oldMember.address, toDate(join_date || oldMember.join_date),
@@ -226,7 +234,7 @@ export async function POST(req: Request) {
           (product_name && product_name !== oldMember.product_name) ||
           (start_date && start_date !== (oldMember.start_date ? String(oldMember.start_date).slice(0,10) : null)) ||
           (end_date && end_date !== (oldMember.end_date ? String(oldMember.end_date).slice(0,10) : null)) ||
-          (remaining_count !== undefined && remaining_count !== null && remaining_count !== oldMember.remaining_count);
+          (nextRemainingCount !== null && nextRemainingCount !== oldMember.remaining_count);
 
         if (passChanged) {
           await conn.query(
@@ -237,7 +245,7 @@ export async function POST(req: Request) {
               pass_type || oldMember.pass_type,
               product_name || oldMember.product_name || null,
               finalStartDate, finalEndDate,
-              (pass_type || oldMember.pass_type) === "COUNT" ? (remaining_count ?? oldMember.remaining_count ?? null) : null,
+              (pass_type || oldMember.pass_type) === "COUNT" ? (nextRemainingCount ?? oldMember.remaining_count ?? null) : null,
               staff_name || "관리자", memo ?? oldMember.memo ?? null,
             ]
           );
