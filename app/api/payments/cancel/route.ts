@@ -70,6 +70,15 @@ export async function POST(req: Request) {
           result = { success: false, message: "이미 취소된 결제입니다." };
           return;
         }
+        if (Number(payment.membership_pending) === 1) {
+          await assertNoRefundRows(conn, Number(payment_id), Number(payment.member_id));
+          await conn.query(
+            "UPDATE payments SET membership_pending = 0, memo = CONCAT('[취소] ', IFNULL(memo, '')), refund_amount = final_amount, final_amount = 0 WHERE payment_id = ?",
+            [payment_id]
+          );
+          result = { success: true, message: "예약 회원권 결제 취소 완료", members_updated: false };
+          return;
+        }
 
         // GENERAL 결제 (pass_type IS NULL): payments만 취소, members 절대 불변
         const isPassPayment =

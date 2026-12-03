@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import AppShell from "@/components/AppShell";
 import { apiFetch } from "@/lib/api";
+import { nextRenewalStart } from "@/lib/renewal-dates";
 
 const money = (v: any) =>
   `${Number(v || 0).toLocaleString()}원`;
@@ -522,6 +523,7 @@ export default function MemberDetailPage() {
   const [showHoldModal, setShowHoldModal] = useState(false);
   const [holdForm, setHoldForm] = useState({ hold_start: "", hold_end: "", reason: "" });
   const [holdSaving, setHoldSaving] = useState(false);
+  const [holdReleasing, setHoldReleasing] = useState(false);
   const [reregSaving, setReregSaving] = useState(false);
   const [memberLockers, setMemberLockers] = useState<any[]>([]);
   const [availableLockers, setAvailableLockers] = useState<{ locker_zone: string | null; locker_no: number }[]>([]);
@@ -894,12 +896,36 @@ export default function MemberDetailPage() {
               )}
               <span style={{ fontSize: 13, color: "#6b7280" }}>{data.member.branch_name}</span>
               <span style={{ fontSize: 13, color: "#6b7280" }}>{data.member.phone}</span>
-              <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginLeft: "auto" }}>
+                {data.member.status === "REST" && data.canReleaseHold && (
+                  <button className="btn secondary" style={{ fontSize: 12, padding: "4px 12px", height: 30 }}
+                    disabled={holdReleasing}
+                    onClick={async () => {
+                      if (!window.confirm(`${data.member.name} 회원의 휴회를 해제할까요? 출석은 기록되지 않습니다.`)) return;
+                      setHoldReleasing(true);
+                      try {
+                        const res = await apiFetch("/api/member-holds/release", {
+                          method: "POST",
+                          body: JSON.stringify({ member_id: data.member.member_id }),
+                        });
+                        const result = await res.json();
+                        if (!res.ok || !result.success) {
+                          alert(result.message || "휴회 해제 실패");
+                          return;
+                        }
+                        await load();
+                      } catch {
+                        alert("회원 상태를 새로고침해 휴회 해제 결과를 확인해주세요.");
+                      } finally {
+                        setHoldReleasing(false);
+                      }
+                    }}>{holdReleasing ? "해제 중..." : "휴회 해제"}</button>
+                )}
                 <button className="btn" style={{ fontSize: 12, padding: "4px 14px", height: 30, background: "#2563eb" }}
                   onClick={() => {
                     const m = data.member;
                     const today = new Date().toISOString().slice(0,10);
-                    setReregForm({ product_name: m.product_name || "", final_amount: "", amount: "", discount_amount: 0, payment_method: "CARD", payment_date: today, start_date: m.end_date ? m.end_date.slice(0,10) : today, end_date: "", memo: "", extend_locker: false, locker_end_date: "" });
+                    setReregForm({ product_name: m.product_name || "", final_amount: "", amount: "", discount_amount: 0, payment_method: "CARD", payment_date: today, start_date: nextRenewalStart(m.end_date, today), end_date: "", memo: "", extend_locker: false, locker_end_date: "" });
                     setShowReregModal(true);
                   }}>재등록</button>
                 <button className="btn secondary" style={{ fontSize: 12, padding: "4px 12px", height: 30 }}
@@ -1074,6 +1100,11 @@ export default function MemberDetailPage() {
                           <td style={{ padding: "12px 16px", whiteSpace: "nowrap", color: "#374151" }}>{p.payment_date?.slice(0, 10)}</td>
                           <td style={{ padding: "12px 16px", color: "#111827" }}>
                             {p.product_name || "-"}
+                            {Number(p.membership_pending) === 1 && (
+                              <div style={{ color: "#2563eb", fontSize: 11, marginTop: 4 }}>
+                                이용 예약 · {p.start_date?.slice(0, 10)}부터
+                              </div>
+                            )}
                             {isCancelled && <span style={{ marginLeft: 6, color: "#ef4444", fontSize: 11, fontWeight: 600 }}>취소됨</span>}
                           </td>
                           <td style={{ padding: "12px 16px", textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>
@@ -1608,6 +1639,7 @@ export default function MemberDetailPage() {
                   payment_method: reregForm.payment_method,
                   product_name: reregForm.product_name,
                   weekly_limit: reregForm.weekly_limit,
+                  schedule_renewal: true,
                   amount: Number(reregForm.final_amount),
                   discount_amount: 0,
                   final_amount: Number(reregForm.final_amount),
@@ -1633,7 +1665,7 @@ export default function MemberDetailPage() {
                   }) });
                 }
                 setReregSaving(false);
-                if (json.success) { alert("재등록 완료!" + (reregForm.new_locker?.locker_no ? " (락커 배정 포함)" : "")); setShowReregModal(false); location.reload(); }
+                if (json.success) { alert((json.scheduled ? json.message : "재등록 완료!") + (reregForm.new_locker?.locker_no ? " (락커 배정 포함)" : "")); setShowReregModal(false); location.reload(); }
                 else alert(json.message || "재등록 실패");
               }}>{reregSaving ? "처리 중..." : "재등록 저장"}</button>
             </div>

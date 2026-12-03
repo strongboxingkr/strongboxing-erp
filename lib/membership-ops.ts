@@ -52,6 +52,39 @@ export async function taggedQuery(ctx: ChangeCtx, sql: string, params: unknown[]
   return withMemberChange(ctx, (conn) => conn.query(sql, params)) as Promise<[any, any]>;
 }
 
+export async function activateScheduledMembership(member: any, today: string) {
+  if (member.status === "REST" || member.status === "DELETED" ||
+      (member.end_date && String(member.end_date).slice(0, 10) >= today)) return member;
+
+  return withMemberChange({ type: "RENEW", reason: "예약 회원권 시작", source: "scheduled-membership" }, async (conn) => {
+    const [members] = await conn.query("SELECT * FROM members WHERE member_id = ? FOR UPDATE", [member.member_id]);
+    const current = members[0];
+    if (!current || current.status === "REST" || current.status === "DELETED" ||
+        (current.end_date && String(current.end_date).slice(0, 10) >= today)) return current ?? member;
+
+    const [payments] = await conn.query(
+      `SELECT payment_id, product_name, pass_type, total_count, scheduled_weekly_limit, start_date, end_date
+       FROM payments WHERE member_id = ? AND membership_pending = 1
+         AND start_date <= ? AND end_date >= ?
+       ORDER BY start_date, payment_id LIMIT 1 FOR UPDATE`,
+      [current.member_id, today, today]
+    );
+    const next = payments[0];
+    if (!next) return current;
+
+    const remaining = next.pass_type === "COUNT" ? Number(next.total_count) : 0;
+    await conn.query("SET @sbm_change_ref_type = 'payment', @sbm_change_ref_id = ?", [next.payment_id]);
+    await conn.query(
+      `UPDATE members SET product_name = ?, pass_type = ?, weekly_limit = ?, remaining_count = ?,
+                          start_date = ?, end_date = ?, status = 'ACTIVE' WHERE member_id = ?`,
+      [next.product_name, next.pass_type, next.scheduled_weekly_limit, remaining, next.start_date, next.end_date, current.member_id]
+    );
+    await conn.query("UPDATE payments SET membership_pending = 0 WHERE payment_id = ?", [next.payment_id]);
+    return { ...current, product_name: next.product_name, pass_type: next.pass_type, weekly_limit: next.scheduled_weekly_limit,
+      remaining_count: remaining, start_date: next.start_date, end_date: next.end_date, status: "ACTIVE" };
+  });
+}
+
 // ---------------- 날짜 (KST 'YYYY-MM-DD' 문자열) ----------------
 export function kstToday() {
   return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);

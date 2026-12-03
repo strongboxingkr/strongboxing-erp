@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { getUserFromRequest, canAccessBranch } from "@/lib/auth";
+import { canManageBranch } from "@/lib/erp-session";
 
 export async function GET(req: Request) {
   const user = await getUserFromRequest(req);
@@ -26,7 +27,7 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    return NextResponse.json({ success: true, member: rows[0] });
+    return NextResponse.json({ success: true, member: rows[0], canReleaseHold: canManageBranch(user, rows[0].branch_name) });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error?.message || "DB 오류", error: String(error) });
   }

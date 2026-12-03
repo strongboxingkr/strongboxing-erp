@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { apiFetch } from "@/lib/api";
+import { nextRenewalStart } from "@/lib/renewal-dates";
 
 type ImportPreview = {
   file: File;
@@ -525,7 +526,7 @@ export default function MembersPage() {
 
   const openExtend = (m: any) => {
     setExtendMember(m);
-    const autoStart = m.end_date && m.end_date.slice(0, 10) > today ? m.end_date.slice(0, 10) : today;
+    const autoStart = nextRenewalStart(m.end_date, today);
     setReregForm({
       product_name: m.product_name || "",
       payment_date: today,
@@ -567,6 +568,7 @@ export default function MembersPage() {
       payment_method: reregForm.payment_method,
       product_name: reregForm.product_name,
       weekly_limit: reregForm.weekly_limit,
+      schedule_renewal: true,
       amount: Number(reregForm.amount) || Number(reregForm.final_amount),
       discount_amount: Number(reregForm.discount_amount) || 0,
       final_amount: Number(reregForm.final_amount),
@@ -587,7 +589,7 @@ export default function MembersPage() {
     const data = await res.json();
 
     if (data.success) {
-      alert("재등록 완료!");
+      alert(data.scheduled ? data.message : "재등록 완료!");
       setReregPayKey(crypto.randomUUID());
       setShowExtendForm(false);
       setExtendMember(null);

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { SolapiMessageService } from "solapi";
-import { computeReleaseEnd, kstToday, withMemberChange } from "@/lib/membership-ops";
+import { activateScheduledMembership, computeReleaseEnd, kstToday, withMemberChange } from "@/lib/membership-ops";
 import { getErpUser } from "@/lib/erp-session";
 
 export async function POST(req: Request) {
@@ -91,7 +91,7 @@ export async function POST(req: Request) {
       });
     }
 
-    const member = rows[0];
+    let member = rows[0];
 
     if (check_type === "CHECK_OUT") {
       // 오늘 입장 기록 없으면 입장으로 처리
@@ -215,6 +215,8 @@ export async function POST(req: Request) {
         });
       }
     }
+
+    member = await activateScheduledMembership(member, todayText);
 
     // KST 문자열 비교로 만료 판정 (new Date(end_date) UTC 파싱 오차 방지)
     const endDateStr: string | null = member.end_date ? String(member.end_date).slice(0, 10) : null;
@@ -376,15 +378,33 @@ export async function POST(req: Request) {
       }
 
       // 횟수 차감 + 출석 INSERT를 한 트랜잭션으로 (원자성: 둘 다 성공하거나 둘 다 롤백)
-      await withMemberChange({ type: "ATTENDANCE", source: "check-in" }, async (conn) => {
-        await conn.query(`UPDATE members SET remaining_count = remaining_count - 1 WHERE member_id = ?`, [member.member_id]);
+      const deducted = await withMemberChange({ type: "ATTENDANCE", source: "check-in" }, async (conn) => {
+        const [lockedRows] = await conn.query(
+          "SELECT pass_type, start_date, end_date, status, remaining_count FROM members WHERE member_id = ? FOR UPDATE",
+          [member.member_id]
+        );
+        const locked = lockedRows[0];
+        if (!locked || locked.status !== "ACTIVE" || locked.pass_type !== "COUNT" ||
+          String(locked.start_date) !== String(member.start_date) || String(locked.end_date) !== String(member.end_date) ||
+          Number(locked.remaining_count) <= 0) return null;
+        const [checkins] = await conn.query(
+          "SELECT attendance_id FROM attendance WHERE member_id = ? AND result = 'SUCCESS' AND DATE(checkin_time) = ? LIMIT 1",
+          [member.member_id, todayText]
+        );
+        if (checkins.length) return null;
+        const next = Number(locked.remaining_count) - 1;
+        await conn.query(`UPDATE members SET remaining_count = ? WHERE member_id = ?`, [next, member.member_id]);
         await conn.query(
           `INSERT INTO attendance (member_id, branch_name, member_name, pass_type, used_count, remaining_count_after, result, memo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [member.member_id, member.branch_name, member.name, member.pass_type, 1, remainingCount - 1, "SUCCESS", memo || "출석 완료"]
+          [member.member_id, member.branch_name, member.name, member.pass_type, 1, next, "SUCCESS", memo || "출석 완료"]
         );
+        return next;
       });
 
-      remainingCount = remainingCount - 1;
+      if (deducted === null) {
+        return NextResponse.json({ success: false, message: "이미 출석했거나 이용권 정보가 변경되었습니다. 다시 확인해주세요." }, { status: 409 });
+      }
+      remainingCount = deducted;
     } else {
       await saveAttendance(member, "SUCCESS", memo || "출석 완료");
     }

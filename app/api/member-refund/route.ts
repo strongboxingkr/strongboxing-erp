@@ -193,6 +193,9 @@ export async function POST(req: Request) {
           ]
         );
         insertedPaymentId = paymentResult.insertId;
+        if (Number(lockedPayment.membership_pending) === 1 && Number(refund_amount) === remaining) {
+          await conn.query("UPDATE payments SET membership_pending = 0 WHERE payment_id = ?", [payment_id]);
+        }
 
         await conn.query(
           `SET @sbm_change_ref_type = 'payment', @sbm_change_ref_id = ?`,

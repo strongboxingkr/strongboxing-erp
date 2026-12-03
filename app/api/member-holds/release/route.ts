@@ -1,6 +1,6 @@
 ﻿import { NextResponse } from "next/server";
-import pool from "@/lib/db";
 import { getUserFromRequest } from "@/lib/auth";
+import { canManageBranch } from "@/lib/erp-session";
 import { computeReleaseEnd, kstToday, withMemberChange } from "@/lib/membership-ops";
 
 export async function POST(req: Request) {
@@ -20,38 +20,37 @@ export async function POST(req: Request) {
       });
     }
 
-    const [memberRows]: any = await pool.query(
-      `SELECT * FROM members WHERE member_id = ? LIMIT 1`,
-      [member_id]
-    );
-
-    if (memberRows.length === 0) {
-      return NextResponse.json(
-        { success: false, message: "회원을 찾을 수 없습니다." },
-        { status: 404 }
-      );
-    }
-
-    const member = memberRows[0];
     const createdBy = user.login_id || "관리자";
 
-    // 해제할 휴회 기록 조회 (hold_id 지정 or 최신 미해제)
-    const holdQuery = hold_id
-      ? `SELECT * FROM member_holds WHERE hold_id = ? AND member_id = ? AND released_at IS NULL LIMIT 1`
-      : `SELECT * FROM member_holds WHERE member_id = ? AND released_at IS NULL ORDER BY hold_id DESC LIMIT 1`;
-    const holdParams: any[] = hold_id ? [hold_id, member_id] : [member_id];
-    const [holdRows]: any = await pool.query(holdQuery, holdParams);
-
-    // end_date 재계산 (조기 복귀 시 잔여 휴회 기간 반영) — 체크인 자동 해제와 동일 로직
-    const today = kstToday();
-    const holdRecord = holdRows[0] || null;
-    const { newEnd } = holdRecord
-      ? computeReleaseEnd(holdRecord, member.end_date, today)
-      : { newEnd: member.end_date ? String(member.end_date).slice(0, 10) : null };
-
-    await withMemberChange(
+    return await withMemberChange(
       { type: "HOLD_RELEASE", reason: "수동 휴회 해제", source: "member-holds/release", actor: createdBy },
       async (conn) => {
+        const [memberRows] = await conn.query(
+          "SELECT * FROM members WHERE member_id = ? FOR UPDATE",
+          [member_id]
+        );
+        const member = memberRows[0];
+        if (!member) return NextResponse.json({ success: false, message: "회원을 찾을 수 없습니다." }, { status: 404 });
+        if (!canManageBranch(user, member.branch_name)) {
+          return NextResponse.json({ success: false, message: "휴회 해제 권한이 없습니다." }, { status: 403 });
+        }
+        if (member.status !== "REST") {
+          return NextResponse.json({ success: false, message: "현재 휴회 중인 회원만 해제할 수 있습니다." }, { status: 409 });
+        }
+
+        const [holdRows] = await conn.query(
+          "SELECT * FROM member_holds WHERE member_id = ? AND released_at IS NULL ORDER BY hold_id DESC LIMIT 1 FOR UPDATE",
+          [member_id]
+        );
+        const holdRecord = holdRows[0];
+        if (hold_id != null && String(holdRecord?.hold_id) !== String(hold_id)) {
+          return NextResponse.json({ success: false, message: "현재 휴회 기록과 일치하지 않습니다." }, { status: 409 });
+        }
+
+        const newEnd = holdRecord
+          ? computeReleaseEnd(holdRecord, member.end_date, kstToday()).newEnd
+          : member.end_date ? String(member.end_date).slice(0, 10) : null;
+
         if (holdRecord) {
           await conn.query(
             `UPDATE member_holds SET released_at = NOW(), released_by = ? WHERE hold_id = ? AND released_at IS NULL`,
@@ -60,8 +59,8 @@ export async function POST(req: Request) {
         }
 
         await conn.query(
-          `UPDATE members SET status = 'ACTIVE'${newEnd ? ", end_date = ?" : ""} WHERE member_id = ?`,
-          newEnd ? [newEnd, member_id] : [member_id]
+          `UPDATE members SET status = 'ACTIVE'${holdRecord && newEnd ? ", end_date = ?" : ""} WHERE member_id = ?`,
+          holdRecord && newEnd ? [newEnd, member_id] : [member_id]
         );
 
         await conn.query(
@@ -76,14 +75,13 @@ export async function POST(req: Request) {
             createdBy,
           ]
         );
+        return NextResponse.json({
+          success: true,
+          message: "휴회가 해제되었습니다.",
+          new_end_date: newEnd,
+        });
       }
     );
-
-    return NextResponse.json({
-      success: true,
-      message: "휴회가 해제되었습니다.",
-      new_end_date: newEnd,
-    });
   } catch (error) {
     return NextResponse.json({
       success: false,

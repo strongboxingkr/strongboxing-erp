@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
-import { withMemberChange } from "@/lib/membership-ops";
+import { kstToday, withMemberChange } from "@/lib/membership-ops";
 import { getErpUser } from "@/lib/erp-session";
 
 function addDays(dateString: string, days: number) {
-  const date = new Date(dateString);
-  date.setDate(date.getDate() + days);
+  const date = new Date(dateString.slice(0, 10));
+  date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
 
@@ -267,8 +267,9 @@ export async function POST(req: Request) {
       }
     }
 
-    const start_date = start_date_input || payment_date;
-    const end_date = addMonths(start_date, duration_months);
+    let start_date = start_date_input || payment_date;
+    let end_date = addMonths(start_date, duration_months);
+    let scheduled = false;
     const remaining_count = pass_type === "COUNT" ? count_value : 0;
 
     const hadPayment = !!memberRows[0].product_name || !!memberRows[0].end_date;
@@ -280,6 +281,19 @@ export async function POST(req: Request) {
         actor: "직원",
       },
       async (conn) => {
+        if (body.schedule_renewal === true) {
+          const [currentRows] = await conn.query("SELECT end_date FROM members WHERE member_id = ? FOR UPDATE", [member_id]);
+          const [pendingRows] = await conn.query(
+            "SELECT MAX(end_date) AS end_date FROM payments WHERE member_id = ? AND membership_pending = 1",
+            [member_id]
+          );
+          const today = kstToday();
+          const lastEnd = [currentRows[0]?.end_date, pendingRows[0]?.end_date]
+            .map((value) => String(value ?? "").slice(0, 10)).sort().at(-1) || "";
+          if (lastEnd >= today) start_date = [String(start_date).slice(0, 10), addDays(lastEnd, 1)].sort()[1];
+          end_date = addMonths(start_date, duration_months);
+          scheduled = start_date > today;
+        }
         // idempotency_key UNIQUE 제약이 있을 때 동시 중복 삽입 방지
         // INSERT IGNORE: 같은 키가 경쟁 삽입되면 두 번째는 조용히 무시됨
         const insertSql = idempotency_key
@@ -319,6 +333,13 @@ export async function POST(req: Request) {
           return; // 이미 처리된 요청이므로 members는 수정하지 않음
         }
 
+        if (scheduled) {
+          await conn.query(
+            "UPDATE payments SET membership_pending = 1, scheduled_weekly_limit = ? WHERE payment_id = ?",
+            [wkLimit ?? null, payRes.insertId]
+          );
+        }
+
         await conn.query(
           `SET @sbm_change_ref_type = 'payment', @sbm_change_ref_id = ?`,
           [payRes.insertId]
@@ -332,7 +353,7 @@ export async function POST(req: Request) {
         }
         memberUpdateSql += `, remaining_count = ?, start_date = ?, end_date = ?, status = 'ACTIVE' WHERE member_id = ?`;
         memberUpdateParams.push(remaining_count, start_date, end_date, member_id);
-        await conn.query(memberUpdateSql, memberUpdateParams);
+        if (!scheduled) await conn.query(memberUpdateSql, memberUpdateParams);
 
         // 라커 기간 연장: extend_locker=true 이고 회원에게 라커가 있을 때만
         // 임의 배정·이용료 임의 생성 없음; 종료일만 갱신
@@ -357,7 +378,11 @@ export async function POST(req: Request) {
       }
     );
 
-    return NextResponse.json({ success: true, message: "결제 등록 완료" });
+    return NextResponse.json({
+      success: true,
+      message: scheduled ? `재등록 예약 완료 · ${start_date}부터 사용` : "결제 등록 완료",
+      scheduled, start_date, end_date,
+    });
   } catch (error) {
     console.error(error);
     return NextResponse.json({ success: false, message: "결제 등록 실패", error });
