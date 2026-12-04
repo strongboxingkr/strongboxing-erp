@@ -698,6 +698,10 @@ tr:hover td {
     width: 100%;
   }
 
+  .erp-member-pagination { flex-wrap: nowrap !important; justify-content: flex-start !important; overflow-x: auto; max-width: 100%; }
+  .erp-member-pagination > .btn { flex: 0 0 auto; width: auto; min-width: 44px; min-height: 44px; justify-content: center; }
+  .erp-member-pagination > span { white-space: nowrap; }
+
   .table-wrap {
     overflow-x: auto;
   }

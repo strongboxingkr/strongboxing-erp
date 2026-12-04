@@ -1819,7 +1819,9 @@ ${
 
         {/* 페이지네이션 (테이블 하단 고정) */}
         {totalPages > 1 && (
-          <div
+          <nav
+            className="erp-member-pagination"
+            aria-label="회원 목록 페이지"
             style={{
               display: "flex",
               justifyContent: "center",
@@ -1856,6 +1858,7 @@ ${
                     return (
                       <button key={pageNum}
                         className={page === pageNum ? "btn" : "btn secondary"}
+                        aria-current={page === pageNum ? "page" : undefined}
                         style={{ height: 28, minWidth: 32, padding: "0 6px", fontSize: 12 }}
                         onClick={() => setPage(pageNum)}>
                         {pageNum}
@@ -1882,7 +1885,7 @@ ${
             <span style={{ fontSize: 11, color: "#6b7280", marginLeft: 4 }}>
               {page} / {totalPages}
             </span>
-          </div>
+          </nav>
         )}
       </div>
     </AppShell>

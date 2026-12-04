@@ -129,6 +129,12 @@ export default function DashboardPage() {
         .dashboard-date-range input::-webkit-date-and-time-value {
           min-width:0; min-height:1.2em; margin:0; text-align:center;
         }
+        .dashboard-date-range label { display:block; min-width:0; }
+        .dashboard-date-label { display:none; }
+        .dashboard-peak-heading { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+        .dashboard-peak-periods { display:flex; gap:6px; flex-shrink:0; }
+        .dashboard-peak-periods button { white-space:nowrap; }
+        .dashboard-peak-charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px; }
         .range-btn { height:38px; padding:0 12px; border-radius:6px; border:1px solid #e2e5eb; background:#fff; font-size:13px; font-weight:500; cursor:pointer; color:#374151; }
         .range-btn:hover { background:#f4f5f7; }
         .range-btn.active { background:#0f2044; color:#fff; border-color:#0f2044; }
@@ -152,8 +158,14 @@ export default function DashboardPage() {
           .kpi-main-num { font-size:clamp(23px, 7vw, 34px); }
         }
         @media(max-width:640px) {
-          .dashboard-date-range { flex:1 0 100%; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
-          .filter-bar input[type="date"].input { padding:0 6px; font-size:16px; min-height:44px; }
+          .dashboard-date-range { flex:1 1 100%; grid-template-columns:minmax(0,1fr); }
+          .dashboard-date-separator { display:none; }
+          .dashboard-date-label { display:block; font-size:12px; margin-bottom:4px; }
+          .filter-bar input[type="date"].input { appearance:none; -webkit-appearance:none; padding:0 10px; font-size:16px; min-height:44px; }
+          .dashboard-peak-header { flex-wrap:wrap; }
+          .dashboard-peak-heading { flex-basis:100%; }
+          .dashboard-peak-periods button { min-height:36px; }
+          .dashboard-peak-charts { grid-template-columns:minmax(0,1fr); gap:20px; }
           .dashboard-overview .db-card-header { flex-wrap:wrap; padding:12px 16px; }
           .dashboard-overview .db-card-sub { flex-basis:100%; margin-left:0; }
         }
@@ -199,9 +211,9 @@ export default function DashboardPage() {
             </select>
           )}
           <div className="dashboard-date-range">
-            <input className="input" type="date" aria-label="시작일" value={startDate} onChange={e => setStartDate(e.target.value)} />
-            <span aria-hidden="true" style={{ color: "#9ca3af", fontSize: 13 }}>~</span>
-            <input className="input" type="date" aria-label="종료일" value={endDate} onChange={e => setEndDate(e.target.value)} />
+            <label><span className="dashboard-date-label">시작일</span><input className="input" type="date" aria-label="시작일" value={startDate} onChange={e => setStartDate(e.target.value)} /></label>
+            <span className="dashboard-date-separator" aria-hidden="true" style={{ color: "#9ca3af", fontSize: 13 }}>~</span>
+            <label><span className="dashboard-date-label">종료일</span><input className="input" type="date" aria-label="종료일" value={endDate} onChange={e => setEndDate(e.target.value)} /></label>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             {([["오늘", "today"], ["어제", "yesterday"], ["이번 주", "week"], ["이번 달", "month"]] as const).map(([lbl, t]) => (
@@ -438,13 +450,13 @@ export default function DashboardPage() {
             {/* 피크타임 (ADMIN/OWNER) */}
             {user && ["ADMIN", "OWNER"].includes(user.role) && (
               <div className="db-card" style={{ marginBottom: 0 }}>
-                <div className="db-card-header" style={{ justifyContent: "space-between" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div className="db-card-header dashboard-peak-header" style={{ justifyContent: "space-between" }}>
+                  <div className="dashboard-peak-heading">
                     <div className="db-card-header-dot" />
                     <span className="db-card-title">피크타임 분석</span>
                     <span className="db-card-sub">출석 기준 · 중복 제외</span>
                   </div>
-                  <div style={{ display: "flex", gap: 6 }}>
+                  <div className="dashboard-peak-periods">
                     {[["week","1주"],["month","1개월"],["3month","3개월"]].map(([v, l]) => (
                       <button key={v} onClick={() => { setAttendPeriod(v); loadAttendStats(v, branch); }}
                         style={{ height: 28, padding: "0 10px", borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: "pointer",
@@ -464,7 +476,7 @@ export default function DashboardPage() {
                     const maxD = Math.max(...days.map(d => d.cnt), 1);
                     const peakH = hours.reduce((a: any, b: any) => b.cnt > a.cnt ? b : a, hours[0]);
                     return (
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 32 }}>
+                      <div className="dashboard-peak-charts">
                         <div>
                           <div style={{ fontSize: 13, fontWeight: 600, color: "#374151", marginBottom: 10 }}>
                             시간대별 입장
