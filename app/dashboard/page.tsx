@@ -16,6 +16,8 @@ export default function DashboardPage() {
   const [user, setUser] = useState<any>(null);
   const [attendStats, setAttendStats] = useState<any>(null);
   const [attendPeriod, setAttendPeriod] = useState("month");
+  const [attendBranch, setAttendBranch] = useState("전체");
+  const [attendError, setAttendError] = useState(false);
   const [salesDaily, setSalesDaily] = useState<any>(null);
   const [reservStats, setReservStats] = useState<any>(null);
   const [secondary, setSecondary] = useState(false);
@@ -29,7 +31,6 @@ export default function DashboardPage() {
     const u = JSON.parse(localStorage.getItem("user") || "null");
     if (u) {
       setUser(u);
-      if (["ADMIN", "OWNER"].includes(u.role)) loadAttendStats("month", "전체");
       if (u.role === "OWNER") loadSalesDaily("전체");
     }
     apiFetch("/api/reservation-stats").then(r => r.json()).then(d => { if (d.success) setReservStats(d); });
@@ -42,9 +43,25 @@ export default function DashboardPage() {
   }, [branch, startDate, endDate]);
 
   useEffect(() => {
-    if (user && ["ADMIN", "OWNER"].includes(user.role)) loadAttendStats(attendPeriod, branch);
     if (user?.role === "OWNER") loadSalesDaily(branch);
   }, [branch, user]);
+
+  useEffect(() => {
+    if (!user || !["ADMIN", "OWNER"].includes(user.role)) return;
+    let active = true;
+    setAttendStats(null);
+    setAttendError(false);
+    const params = new URLSearchParams({ period: attendPeriod });
+    if (attendBranch !== "전체") params.set("branch_name", attendBranch);
+    apiFetch(`/api/attendance-stats?${params}`)
+      .then(async res => {
+        const result = await res.json();
+        if (!res.ok || !result.success) throw new Error("출석 통계 조회 실패");
+        if (active) setAttendStats(result);
+      })
+      .catch(() => { if (active) setAttendError(true); });
+    return () => { active = false; };
+  }, [attendBranch, attendPeriod, user]);
 
   const loadDashboard = async () => {
     const request = ++dashboardRequest.current;
@@ -61,14 +78,6 @@ export default function DashboardPage() {
     const res = await apiFetch(url);
     const json = await res.json();
     if (json.success) setSalesDaily(json);
-  };
-
-  const loadAttendStats = async (period: string, b: string) => {
-    let url = `/api/attendance-stats?period=${period}`;
-    url += b !== "전체" ? `&branch_name=${encodeURIComponent(b)}` : "&by_branch=Y";
-    const res = await apiFetch(url);
-    const json = await res.json();
-    if (json.success) setAttendStats(json);
   };
 
   const setRange = (type: "today" | "yesterday" | "week" | "month") => {
@@ -132,7 +141,8 @@ export default function DashboardPage() {
         .dashboard-date-range label { display:block; min-width:0; }
         .dashboard-date-label { display:none; }
         .dashboard-peak-heading { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-        .dashboard-peak-periods { display:flex; gap:6px; flex-shrink:0; }
+        .dashboard-peak-periods { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+        .dashboard-peak-periods select { width:auto; max-width:100%; height:32px; }
         .dashboard-peak-periods button { white-space:nowrap; }
         .dashboard-peak-charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px; }
         .range-btn { height:38px; padding:0 12px; border-radius:6px; border:1px solid #e2e5eb; background:#fff; font-size:13px; font-weight:500; cursor:pointer; color:#374151; }
@@ -457,8 +467,12 @@ export default function DashboardPage() {
                     <span className="db-card-sub">출석 기준 · 중복 제외</span>
                   </div>
                   <div className="dashboard-peak-periods">
+                    <select className="input" aria-label="피크타임 지점" value={attendBranch} onChange={e => setAttendBranch(e.target.value)}>
+                      <option value="전체">전체 지점</option>
+                      {branches.map(b => <option key={b.option_id} value={b.option_name}>{b.option_name}</option>)}
+                    </select>
                     {[["week","1주"],["month","1개월"],["3month","3개월"]].map(([v, l]) => (
-                      <button key={v} onClick={() => { setAttendPeriod(v); loadAttendStats(v, branch); }}
+                      <button key={v} aria-pressed={attendPeriod === v} onClick={() => setAttendPeriod(v)}
                         style={{ height: 28, padding: "0 10px", borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: "pointer",
                           border: attendPeriod === v ? "none" : "1px solid #e2e5eb",
                           background: attendPeriod === v ? "#0f2044" : "#f8f9fb",
@@ -469,6 +483,7 @@ export default function DashboardPage() {
                   </div>
                 </div>
                 <div style={{ padding: "16px 20px" }}>
+                  {!attendStats && <div role="status">{attendError ? "출석 통계를 불러오지 못했습니다." : "출석 통계를 불러오는 중…"}</div>}
                   {attendStats && (() => {
                     const hours: any[] = attendStats.hours || [];
                     const days: any[] = attendStats.days || [];
