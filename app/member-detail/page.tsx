@@ -522,6 +522,9 @@ export default function MemberDetailPage() {
   const [reregForm, setReregForm] = useState<any>({ product_name: "", weekly_limit: null as number | null, final_amount: "", amount: "", discount_amount: 0, payment_method: "CARD", payment_date: new Date().toISOString().slice(0,10), start_date: "", end_date: "", memo: "", extend_locker: false, locker_end_date: "" });
   const [showHoldModal, setShowHoldModal] = useState(false);
   const [holdForm, setHoldForm] = useState({ hold_start: "", hold_end: "", reason: "" });
+  const holdDays = holdForm.hold_start && holdForm.hold_end && holdForm.hold_end >= holdForm.hold_start
+    ? (Date.parse(holdForm.hold_end) - Date.parse(holdForm.hold_start)) / 86400000 + 1
+    : null;
   const [holdSaving, setHoldSaving] = useState(false);
   const [holdReleasing, setHoldReleasing] = useState(false);
   const [reregSaving, setReregSaving] = useState(false);
@@ -1686,11 +1689,25 @@ export default function MemberDetailPage() {
                 <input className="input" type="date" value={holdForm.hold_start} onChange={e => setHoldForm({ ...holdForm, hold_start: e.target.value })} />
               </div>
               <div>
+                <label htmlFor="hold-days" style={{ display: "block", fontSize: 12, color: "#6b7280", marginBottom: 4 }}>휴회 일수</label>
+                <input id="hold-days" className="input" type="number" min={1} step={1} inputMode="numeric"
+                  value={holdDays ?? ""} disabled={!holdForm.hold_start}
+                  onChange={e => {
+                    const days = e.currentTarget.valueAsNumber;
+                    const end = new Date(Date.parse(holdForm.hold_start) + (days - 1) * 86400000);
+                    const holdEnd = Number.isSafeInteger(days) && days >= 1 && end.getUTCFullYear() <= 9999
+                      ? end.toISOString().slice(0, 10)
+                      : "";
+                    setHoldForm({ ...holdForm, hold_end: holdEnd });
+                  }} />
+                <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>일수를 입력하면 시작일을 포함해 종료일을 계산합니다.</div>
+              </div>
+              <div>
                 <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 4 }}>휴회 종료일 <span style={{ color: "#dc2626" }}>*</span></div>
                 <input className="input" type="date" value={holdForm.hold_end} onChange={e => setHoldForm({ ...holdForm, hold_end: e.target.value })} />
-                {holdForm.hold_start && holdForm.hold_end && holdForm.hold_end >= holdForm.hold_start && (
+                {holdDays !== null && (
                   <div style={{ fontSize: 12, color: "#2563eb", marginTop: 4 }}>
-                    {Math.floor((new Date(holdForm.hold_end).getTime() - new Date(holdForm.hold_start).getTime()) / 86400000) + 1}일 정지 → 만료일 자동 연장
+                    {holdDays}일 정지 → 만료일 자동 연장
                   </div>
                 )}
               </div>
