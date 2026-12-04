@@ -501,7 +501,7 @@ export default function MemberDetailPage() {
   const [files, setFiles] = useState<any[]>([]);
 
   const [checkins, setCheckins] = useState<any[]>([]);
-  const [tab, setTab] = useState("INFO");
+  const [tab, setTab] = useState("PAY");
   const [histories, setHistories] = useState<any[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
   const [editPayment, setEditPayment] = useState<any>(null);
@@ -520,6 +520,19 @@ export default function MemberDetailPage() {
   const [editSaving, setEditSaving] = useState(false);
   const [showReregModal, setShowReregModal] = useState(false);
   const [reregForm, setReregForm] = useState<any>({ product_name: "", weekly_limit: null as number | null, final_amount: "", amount: "", discount_amount: 0, payment_method: "CARD", payment_date: new Date().toISOString().slice(0,10), start_date: "", end_date: "", memo: "", extend_locker: false, locker_end_date: "" });
+  const todayKst = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  const listedPasses = payments.filter(p => p.start_date && p.end_date &&
+    (p.payment_purpose === "PASS" || (!p.payment_purpose && ["PERIOD", "COUNT"].includes(p.pass_type))) &&
+    !(Number(p.final_amount) === 0 && Number(p.refund_amount) > 0) &&
+    !String(p.memo ?? "").startsWith("[취소]"));
+  const queuedPasses = listedPasses.filter(p => Number(p.membership_pending) === 1);
+  const latestEnd = [data?.member?.end_date, ...queuedPasses.map(p => p.end_date)]
+    .map(value => String(value ?? "").slice(0, 10)).sort().at(-1);
+  const renewalStart = nextRenewalStart(latestEnd, todayKst);
+  const requestedStart = reregForm.start_date || reregForm.payment_date;
+  const previewStart = latestEnd && latestEnd >= todayKst && requestedStart < renewalStart ? renewalStart : requestedStart;
+  const renewalMonths = Number(products.find(p => p.option_name === reregForm.product_name && p.option_value === "PERIOD")?.duration_months ?? 0);
+  const previewEnd = previewStart && renewalMonths > 0 ? addMonths(previewStart, renewalMonths) : "";
   const [showHoldModal, setShowHoldModal] = useState(false);
   const [holdForm, setHoldForm] = useState({ hold_start: "", hold_end: "", reason: "" });
   const holdDays = holdForm.hold_start && holdForm.hold_end && holdForm.hold_end >= holdForm.hold_start
@@ -935,8 +948,7 @@ export default function MemberDetailPage() {
                 <button className="btn" style={{ fontSize: 12, padding: "4px 14px", height: 30, background: "#2563eb" }}
                   onClick={() => {
                     const m = data.member;
-                    const today = new Date().toISOString().slice(0,10);
-                    setReregForm({ product_name: m.product_name || "", final_amount: "", amount: "", discount_amount: 0, payment_method: "CARD", payment_date: today, start_date: nextRenewalStart(m.end_date, today), end_date: "", memo: "", extend_locker: false, locker_end_date: "" });
+                    setReregForm({ product_name: m.product_name || "", final_amount: "", amount: "", discount_amount: 0, payment_method: "CARD", payment_date: todayKst, start_date: renewalStart, memo: "", extend_locker: false, locker_end_date: "" });
                     setShowReregModal(true);
                   }}>재등록</button>
                 <button className="btn secondary" style={{ fontSize: 12, padding: "4px 12px", height: 30 }}
@@ -988,14 +1000,19 @@ export default function MemberDetailPage() {
                 ))}
               </div>
             </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 20px", borderTop: "1px solid #f3f4f6", marginTop: 12, paddingTop: 10 }}>
+              <SumItem label="성별" value={data.member.gender || "-"} />
+              <SumItem label="생년월일" value={data.member.birth_date?.slice(0, 10) || "-"} />
+              <SumItem label="가입일" value={data.member.join_date?.slice(0, 10) || "-"} />
+              <SumItem label="주소" value={data.member.address || "-"} />
+            </div>
           </div>
 
           {/* 탭 바 */}
           <div ref={tabBarRef} style={{ overflowX: "auto", borderBottom: "1px solid #e5e7eb", marginBottom: 12 }}>
             <div style={{ display: "flex", minWidth: "max-content" }}>
               {[
-                ["INFO", "기본정보"],
-                ["PAY", "결제내역"],
+                ["PAY", "회원권·결제"],
                 ["ATT", "출석기록"],
                 ["LOCKER", "락커"],
                 ["NOTE", "상담/메모"],
@@ -1075,11 +1092,47 @@ export default function MemberDetailPage() {
           )}
 
           {tab === "PAY" && (
+            <div className="card" style={{ marginBottom: 12 }}>
+              <h2 style={{ fontSize: 15, margin: "0 0 8px" }}>회원권 목록</h2>
+              <div style={{ display: "grid", gap: 8 }}>
+                {data.member.product_name && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", padding: "8px 0" }}>
+                    <strong>{data.member.status === "REST" ? "휴회 중" : data.member.start_date?.slice(0, 10) > todayKst ? "시작 예정" : data.member.status === "EXPIRED" || data.member.end_date?.slice(0, 10) < todayKst ? "만료" : "현재 회원권"}</strong>
+                    <span>{data.member.product_name}</span>
+                    <span>{data.member.start_date?.slice(0, 10) || "-"} ~ {data.member.end_date?.slice(0, 10) || "-"}</span>
+                    {data.member.pass_type === "COUNT" && <span>잔여 {data.member.remaining_count == null ? "기록 없음" : `${data.member.remaining_count}회`}</span>}
+                  </div>
+                )}
+                {queuedPasses.map(p => (
+                  <div key={p.payment_id} style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", padding: "8px 0", borderTop: "1px solid #e5e7eb" }}>
+                    <strong>{p.end_date.slice(0, 10) < todayKst ? "예약 기간 종료" : p.start_date.slice(0, 10) > todayKst ? "시작 예정" : "시작 대기"}</strong>
+                    <span>{p.product_name}</span>
+                    <span>{p.start_date.slice(0, 10)} ~ {p.end_date.slice(0, 10)}</span>
+                    {p.pass_type === "COUNT" && <span>{p.total_count == null ? "횟수 기록 없음" : `${p.total_count}회`}</span>}
+                  </div>
+                ))}
+                {listedPasses.filter(p => Number(p.membership_pending) !== 1
+                  && p.end_date.slice(0, 10) < todayKst
+                  && !(p.product_name === data.member.product_name && p.start_date.slice(0, 10) === data.member.start_date?.slice(0, 10)))
+                  .map(p => (
+                    <div key={p.payment_id} style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", padding: "8px 0", borderTop: "1px solid #e5e7eb" }}>
+                      <strong>지난 회원권</strong>
+                      <span>{p.product_name}</span>
+                      <span>{p.start_date.slice(0, 10)} ~ {p.end_date.slice(0, 10)}</span>
+                      {p.pass_type === "COUNT" && <span>잔여 기록 없음</span>}
+                    </div>
+                  ))}
+                {!data.member.product_name && listedPasses.length === 0 && <span>조회할 회원권 기록이 없습니다.</span>}
+              </div>
+            </div>
+          )}
+
+          {tab === "PAY" && (
             <div className="card" style={{ borderRadius: 12, marginBottom: 18, padding: 0, overflow: "visible" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "14px 18px", borderBottom: "1px solid #e5e7eb" }}>
                 <span style={{ fontWeight: 700, fontSize: 15 }}>결제내역</span>
                 <div style={{ display: "flex", gap: 6 }}>
-                  <button className="btn" style={{ fontSize: 13, padding: "5px 14px", borderRadius: 6 }} onClick={() => { setAddPayForm({ product_name: "", final_amount: "", payment_method: "CARD", payment_date: new Date().toISOString().slice(0,10), memo: "" }); setAddPayModal(true); }}>+ 기타 결제</button>
+                  <button className="btn" style={{ fontSize: 13, padding: "5px 14px", borderRadius: 6 }} onClick={() => { setAddPayForm({ product_name: "", final_amount: "", payment_method: "CARD", payment_date: new Date().toISOString().slice(0,10), memo: "" }); setAddPayModal(true); }}>+ 결제 추가</button>
                 </div>
               </div>
               <div style={{ overflowX: "auto" }}>
@@ -1236,23 +1289,6 @@ export default function MemberDetailPage() {
               </div>
             </div>
           )}
-          {tab === "INFO" && (
-            <div className="card" style={{ borderRadius: 8, marginBottom: 12, padding: "16px 18px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: "0 24px" }}>
-                <Info label="성별" value={data.member.gender || "-"} />
-                <Info label="생년월일" value={data.member.birth_date?.slice(0, 10) || "-"} />
-                <Info label="가입일" value={data.member.join_date?.slice(0, 10) || "-"} />
-                <Info label="상태" value={
-                  data.member.status === "ACTIVE" ? "정상"
-                  : data.member.status === "EXPIRED" ? "만료"
-                  : data.member.status === "REST" ? "휴회"
-                  : data.member.status || "-"
-                } />
-                <Info label="주소" value={data.member.address || "-"} wide />
-              </div>
-            </div>
-          )}
-
           {tab === "HISTORY" && (() => {
             const visibleHistories = histories.filter(h => {
               const t = (h.history_type || h.action_type || "").toUpperCase();
@@ -1489,14 +1525,7 @@ export default function MemberDetailPage() {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>
                   <div style={{ fontSize: 12, fontWeight: 600, color: "#6b7280", marginBottom: 4 }}>프로그램 <span style={{ color: "#dc2626" }}>*</span></div>
-                  <select className="input" value={reregForm.product_name} onChange={e => {
-                    const productName = e.target.value;
-                    const monthMatch = productName.match(/(\d+)\s*개월/);
-                    const months = monthMatch ? parseInt(monthMatch[1]) : 0;
-                    const startDate = reregForm.start_date || new Date().toISOString().slice(0,10);
-                    const endDate = months > 0 ? addMonths(startDate, months) : reregForm.end_date || "";
-                    setReregForm({ ...reregForm, product_name: productName, end_date: endDate });
-                  }}>
+                  <select className="input" value={reregForm.product_name} onChange={e => setReregForm({ ...reregForm, product_name: e.target.value })}>
                     <option value="">선택</option>
                     {products.filter((p: any) => p.option_value === "PERIOD").map((p: any) => <option key={p.option_id} value={p.option_name}>{p.option_name}</option>)}
                   </select>
@@ -1514,20 +1543,17 @@ export default function MemberDetailPage() {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>
                   <div style={{ fontSize: 12, fontWeight: 600, color: "#6b7280", marginBottom: 4 }}>시작일</div>
-                  <input className="input" type="date" value={reregForm.start_date} onChange={e => {
-                    const newStart = e.target.value;
-                    const monthMatch = reregForm.product_name?.match(/(\d+)\s*개월/);
-                    const months = monthMatch ? parseInt(monthMatch[1]) : 0;
-                    const newEnd = months > 0 ? addMonths(newStart, months) : reregForm.end_date || "";
-                    setReregForm({ ...reregForm, start_date: newStart, end_date: newEnd });
-                  }} />
-                  <div style={{ fontSize: 11, color: "#6b7280", marginTop: 3 }}>만료일 이후 선택 시 이어붙이기됩니다.</div>
+                  <input className="input" type="date" value={reregForm.start_date} onChange={e => setReregForm({ ...reregForm, start_date: e.target.value })} />
+                  <div style={{ fontSize: 11, color: "#6b7280", marginTop: 3 }}>이용 중이거나 시작 예정인 회원권이 있으면 그 기간 뒤에 이어집니다.</div>
                 </div>
                 <div>
                   <div style={{ fontSize: 12, fontWeight: 600, color: "#6b7280", marginBottom: 4 }}>만료일</div>
-                  <input className="input" type="date" value={reregForm.end_date} onChange={e => setReregForm({ ...reregForm, end_date: e.target.value })} />
-                  <div style={{ fontSize: 11, color: "#6b7280", marginTop: 3 }}>프로그램 선택 시 자동 계산됩니다.</div>
+                  <input className="input" type="date" value={previewEnd} readOnly aria-label="새 회원권 만료일 미리보기" />
                 </div>
+              </div>
+              <div role="status" style={{ padding: "10px 12px", background: "#eff6ff", borderRadius: 8 }}>
+                <strong>새 회원권 이용기간</strong>{" "}
+                {previewStart && previewEnd ? `${previewStart} ~ ${previewEnd}` : "기간이 설정된 프로그램을 선택해 주세요."}
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>
@@ -1993,14 +2019,5 @@ function SumItem({ label, value, valueEl, nowrap }: { label: string; value?: str
       <span style={{ color: "#9ca3af", fontWeight: 400 }}>{label}</span>
       {valueEl ?? <strong style={{ fontWeight: 600, color: "#111827" }}>{value}</strong>}
     </span>
-  );
-}
-
-function Info({ label, value, wide }: { label: string; value: any; wide?: boolean }) {
-  return (
-    <div style={{ padding: "6px 0", gridColumn: wide ? "1 / -1" : undefined }}>
-      <div style={{ fontSize: 11, color: "#9ca3af", marginBottom: 2 }}>{label}</div>
-      <div style={{ fontSize: 14, color: "#111827", wordBreak: "break-word" }}>{value}</div>
-    </div>
   );
 }
