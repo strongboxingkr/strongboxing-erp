@@ -6,6 +6,12 @@ import { apiFetch } from "@/lib/api";
 import { getKoreanSalesRange } from "@/lib/sales-period";
 
 const money = (v: any) => `${Number(v || 0).toLocaleString()}원`;
+const weekendHours = [
+  ["개봉점", "토·일 휴무"],
+  ["신정점", "토요일 단축 운영 · 일요일 휴무"],
+  ["목동점", "토요일 단축 운영 · 일요일 휴무"],
+  ["철산점", "토·일 단축 운영"],
+];
 
 export default function DashboardPage() {
   const [data, setData] = useState<any>(null);
@@ -15,7 +21,7 @@ export default function DashboardPage() {
   const [endDate, setEndDate] = useState(() => getKoreanSalesRange("today").end);
   const [user, setUser] = useState<any>(null);
   const [attendStats, setAttendStats] = useState<any>(null);
-  const [attendPeriod, setAttendPeriod] = useState("month");
+  const [attendPeriod, setAttendPeriod] = useState("30days");
   const [attendBranch, setAttendBranch] = useState("전체");
   const [attendError, setAttendError] = useState(false);
   const [salesDaily, setSalesDaily] = useState<any>(null);
@@ -468,14 +474,14 @@ export default function DashboardPage() {
                   <div className="dashboard-peak-heading">
                     <div className="db-card-header-dot" />
                     <span className="db-card-title">피크타임 분석</span>
-                    <span className="db-card-sub">출석 기준 · 중복 제외</span>
+                    <span className="db-card-sub">선택 기간 누적 · 회원별 하루 1회</span>
                   </div>
                   <div className="dashboard-peak-periods">
                     <select className="input" aria-label="피크타임 지점" value={attendBranch} onChange={e => setAttendBranch(e.target.value)}>
                       <option value="전체">전체 지점</option>
                       {branches.map(b => <option key={b.option_id} value={b.option_name}>{b.option_name}</option>)}
                     </select>
-                    {[["week","1주"],["month","1개월"],["3month","3개월"]].map(([v, l]) => (
+                    {[["week","1주"],["30days","최근 30일"],["3month","3개월"]].map(([v, l]) => (
                       <button key={v} aria-pressed={attendPeriod === v} onClick={() => setAttendPeriod(v)}
                         style={{ padding: "0 10px", borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: "pointer",
                           border: attendPeriod === v ? "none" : "1px solid #e2e5eb",
@@ -487,6 +493,11 @@ export default function DashboardPage() {
                   </div>
                 </div>
                 <div style={{ padding: "16px 20px" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", marginBottom: 14, fontSize: 12, color: "#475569" }}>
+                    {weekendHours.filter(([name]) => attendBranch === "전체" || attendBranch === name).map(([name, hours]) => (
+                      <span key={name}><strong>{name}</strong> {hours}</span>
+                    ))}
+                  </div>
                   {!attendStats && <div role="status">{attendError ? "출석 통계를 불러오지 못했습니다." : "출석 통계를 불러오는 중…"}</div>}
                   {attendStats && (() => {
                     const hours: any[] = attendStats.hours || [];
@@ -498,7 +509,7 @@ export default function DashboardPage() {
                       <div className="dashboard-peak-charts">
                         <div>
                           <div style={{ fontSize: 13, fontWeight: 600, color: "#374151", marginBottom: 10 }}>
-                            시간대별 입장
+                            시간대별 체류
                             {peakH && <span style={{ marginLeft: 8, fontSize: 12, color: "#1d4ed8", fontWeight: 700 }}>피크 {peakH.hour}시 ({peakH.cnt}명)</span>}
                           </div>
                           <div style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 80 }}>
@@ -519,7 +530,7 @@ export default function DashboardPage() {
                                 <div style={{ flex: 1, background: "#f3f4f6", borderRadius: 3, height: 14, overflow: "hidden" }}>
                                   <div style={{ width: `${Math.round((d.cnt / maxD) * 100)}%`, height: "100%", background: d.cnt === maxD ? "#0f2044" : "#93c5fd", borderRadius: 3 }} />
                                 </div>
-                                <div style={{ width: 36, fontSize: 13, color: "#374151", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{d.cnt}명</div>
+                                <div style={{ minWidth: 36, fontSize: 13, color: "#374151", textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{d.cnt.toLocaleString("ko-KR")}명</div>
                               </div>
                             ))}
                           </div>

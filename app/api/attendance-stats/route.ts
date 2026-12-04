@@ -14,23 +14,26 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const branch_name = searchParams.get("branch_name");
-    const period = searchParams.get("period") || "month"; // today | week | month | 3month
+    const period = searchParams.get("period") || "month";
 
-    const now = new Date();
+    const now = new Date(Date.now() + 9 * 60 * 60 * 1000);
     const todayStr = now.toISOString().slice(0, 10);
     let startDate: string;
 
     if (period === "today") {
       startDate = todayStr;
     } else if (period === "week") {
-      const d = new Date(now); d.setDate(d.getDate() - 7);
+      const d = new Date(now); d.setUTCDate(d.getUTCDate() - 7);
+      startDate = d.toISOString().slice(0, 10);
+    } else if (period === "30days") {
+      const d = new Date(now); d.setUTCDate(d.getUTCDate() - 29);
       startDate = d.toISOString().slice(0, 10);
     } else if (period === "3month") {
-      const d = new Date(now); d.setMonth(d.getMonth() - 3);
+      const d = new Date(now); d.setUTCMonth(d.getUTCMonth() - 3);
       startDate = d.toISOString().slice(0, 10);
     } else {
       // 당월: 이번 달 1일부터 오늘까지
-      startDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+      startDate = `${todayStr.slice(0, 7)}-01`;
     }
 
     const params: any[] = [startDate];
