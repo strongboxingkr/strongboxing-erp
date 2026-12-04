@@ -1,9 +1,11 @@
 ﻿import { NextResponse } from "next/server";
 import pool from "@/lib/db";
-import { getUserFromRequest } from "@/lib/auth";
+import { canAccessBranch, getUserFromRequest } from "@/lib/auth";
 
 export async function POST(req: Request) {
   try {
+    const user = await getUserFromRequest(req);
+    if (!user) return NextResponse.json({ success: false, message: "로그인이 필요합니다." }, { status: 401 });
     const body = await req.json();
 
     const {
@@ -22,6 +24,10 @@ export async function POST(req: Request) {
         success: false,
         message: "지점과 예약일시는 필수입니다.",
       });
+    }
+
+    if (!canAccessBranch(user.role, user.branch_name, branch_name)) {
+      return NextResponse.json({ success: false, message: "해당 지점 예약을 등록할 권한이 없습니다." }, { status: 403 });
     }
 
     await pool.query(

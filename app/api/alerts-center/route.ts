@@ -3,6 +3,9 @@ import pool from "@/lib/db";
 import { VALID_COUNT_PASS_SQL } from "@/lib/count-pass-alerts";
 import { getUserFromRequest, isAdminOrOwner } from "@/lib/auth";
 
+const syncedSources = new Set(["NAVER_RESERVATION", "KAKAO_RESERVATION", "HOMEPAGE_RESERVATION"]);
+const reservationKey = (branch: string, id: string | number) => JSON.stringify([branch, String(id)]);
+
 export async function GET(req: Request) {
   try {
     const user = await getUserFromRequest(req);
@@ -28,6 +31,19 @@ export async function GET(req: Request) {
       params
     );
 
+    const linkedReservations = new Set<string>();
+    for (const reservation of reservations) {
+      const number = String(reservation.memo ?? "").match(/^예약번호:\s*([^\r\n]+)/m)?.[1]?.trim();
+      const identifiers = number && number !== "-"
+        ? [number, reservation.source_email_id]
+        : [reservation.reservation_id, reservation.source_email_id];
+      for (const id of identifiers) {
+        if (id) linkedReservations.add(reservationKey(reservation.branch_name, id));
+      }
+    }
+    const isCalendarOnly = (event: { origin_type: string; source_id: string; branch_name: string }) =>
+      !syncedSources.has(event.origin_type) || !linkedReservations.has(reservationKey(event.branch_name, event.source_id));
+
     const calendarBranchFilter = !isAdminOrOwner(user.role)
       ? " AND branch_name = ? "
       : "";
@@ -42,6 +58,8 @@ export async function GET(req: Request) {
         DATE(start_datetime) AS reservation_date,
         TIME_FORMAT(start_datetime, '%H:%i') AS reservation_time,
         event_type AS source_type,
+        source_type AS origin_type,
+        source_id,
         status,
         memo,
         created_at
@@ -64,6 +82,8 @@ export async function GET(req: Request) {
         DATE(start_datetime) AS reservation_date,
         TIME_FORMAT(start_datetime, '%H:%i') AS reservation_time,
         event_type AS source_type,
+        source_type AS origin_type,
+        source_id,
         status,
         created_at
       FROM calendar_events
@@ -126,8 +146,8 @@ export async function GET(req: Request) {
     return NextResponse.json({
       success: true,
       reservations,
-      calendarEvents,
-      newCalendarEvents,
+      calendarEvents: calendarEvents.filter(isCalendarOnly),
+      newCalendarEvents: newCalendarEvents.filter(isCalendarOnly),
       members,
       crm,
       notices,

@@ -20,7 +20,7 @@ const getStatusColor = (s: string) => {
 };
 
 const getSourceLabel = (r: any) => {
-  const t = String(r.event_type || r.source_type || "");
+  const t = String(r.source_type || r.event_type || "");
   if (t.includes("NAVER")) return "네이버";
   if (t.includes("HOMEPAGE") || t === "홈페이지") return "홈페이지";
   if (t.includes("KAKAO") || t === "카카오톡") return "카카오";
@@ -28,6 +28,7 @@ const getSourceLabel = (r: any) => {
   if (t === "인스타그램") return "인스타";
   if (t === "지인소개") return "지인";
   if (t === "방문문의") return "방문";
+  if (t === "당근문의") return "당근";
   return t || "";
 };
 
@@ -94,6 +95,13 @@ export default function NaverCalendarPage() {
   const [notifyInfo, setNotifyInfo] = useState<{ alertPhone: string | null; lastLog: any } | null>(null);
   const [notifySending, setNotifySending] = useState(false);
   const [dirtyFields, setDirtyFields] = useState(false);
+  const [view, setView] = useState<"calendar" | "list">("calendar");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [createForm, setCreateForm] = useState({ branch_name: "", event_type: "전화문의", customer_name: "", phone: "", start_datetime: "", memo: "" });
+  const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [createError, setCreateError] = useState("");
 
   const toDateKey = (d: Date) => {
     const y = d.getFullYear();
@@ -156,6 +164,52 @@ export default function NaverCalendarPage() {
   const selectedRows = rows
     .filter((r) => r.start_datetime?.slice(0, 10) === selectedDate)
     .sort((a, b) => String(a.start_datetime || "").localeCompare(String(b.start_datetime || "")));
+  const query = search.trim().toLowerCase();
+  const displayRows = view === "calendar" ? selectedRows : rows.filter(r =>
+    (!statusFilter || r.status === statusFilter)
+    && (!query || String(r.customer_name || "").toLowerCase().includes(query)
+      || getSourceLabel(r).toLowerCase().includes(query)
+      || (/^[\d\s-]+$/.test(query) && /\d/.test(query)
+        && String(r.phone || "").replace(/\D/g, "").includes(query.replace(/\D/g, ""))))
+  );
+
+  const createReservation = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (saving) return;
+    const customerName = createForm.customer_name.trim();
+    if (!customerName) {
+      setCreateError("예약자 이름을 입력해주세요.");
+      return;
+    }
+    setSaving(true);
+    setCreateError("");
+    try {
+      const res = await apiFetch("/api/calendar-events/add", {
+        method: "POST",
+        body: JSON.stringify({
+          ...createForm,
+          customer_name: customerName,
+          start_datetime: createForm.start_datetime.replace("T", " ") + ":00",
+          status: "예약접수",
+        }),
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success) {
+        setCreateError(result.message || "예약 등록 실패");
+        return;
+      }
+      setCreating(false);
+      const [year, month, day] = createForm.start_datetime.slice(0, 10).split("-").map(Number);
+      setValue(new Date(year, month - 1, day));
+      setSearch("");
+      setStatusFilter("");
+      await loadReservations();
+    } catch {
+      setCreateError("예약 등록 결과를 확인하지 못했습니다. 목록을 새로고침해 확인해주세요.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const saveEvent = async (overrides: Record<string, any> = {}) => {
     const { mailPart } = parseMemo(selected.memo || "");
@@ -283,14 +337,63 @@ export default function NaverCalendarPage() {
           <span style={{ fontSize: 13, fontWeight: 600, color: "#374151" }}>{user?.branch_name}</span>
         )}
         <button className="btn secondary" style={{ height: 36, fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center" }} onClick={() => setValue(new Date())}>오늘</button>
+        <button className={view === "calendar" ? "btn" : "btn secondary"} aria-pressed={view === "calendar"} onClick={() => setView("calendar")}>캘린더</button>
+        <button className={view === "list" ? "btn" : "btn secondary"} aria-pressed={view === "list"} onClick={() => setView("list")}>목록</button>
         <button className="btn secondary" style={{ height: 36, fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center", marginLeft: "auto" }} onClick={loadReservations}>새로고침</button>
+        {(isAdminOrOwner || user?.branch_name) && (
+          <button className="btn" onClick={() => {
+            setCreateForm({
+              branch_name: isAdminOrOwner ? (branch === "전체" ? "" : branch) : user.branch_name,
+              event_type: "전화문의", customer_name: "", phone: "", start_datetime: `${selectedDate}T`, memo: "",
+            });
+            setCreateError("");
+            setCreating(true);
+          }}>+ 예약 등록</button>
+        )}
       </div>
+
+      {creating && (
+        <form className="card" style={{ marginBottom: 12 }} onSubmit={createReservation}>
+          <h2>예약 등록</h2>
+          <div className="cal-reservation-edit">
+            {isAdminOrOwner && <label>지점<select className="input" required value={createForm.branch_name} onChange={e => setCreateForm({ ...createForm, branch_name: e.target.value })}>
+              <option value="">지점 선택</option>
+              {branches.map(b => <option key={b.option_id}>{b.option_name}</option>)}
+            </select></label>}
+            <label>접수 경로<select className="input" value={createForm.event_type} onChange={e => setCreateForm({ ...createForm, event_type: e.target.value })}>
+              <option value="전화문의">전화</option>
+              <option value="당근문의">당근</option>
+              <option value="방문문의">방문</option>
+            </select></label>
+            <label>예약자 이름<input className="input" required value={createForm.customer_name} onChange={e => setCreateForm({ ...createForm, customer_name: e.target.value })} /></label>
+            <label>연락처<input className="input" type="tel" value={createForm.phone} onChange={e => setCreateForm({ ...createForm, phone: e.target.value })} /></label>
+            <label>예약 날짜<input className="input" type="date" required value={createForm.start_datetime.split("T")[0]} onChange={e => setCreateForm({ ...createForm, start_datetime: `${e.target.value}T${createForm.start_datetime.split("T")[1] ?? ""}` })} /></label>
+            <label>예약 시간<input className="input" type="time" required value={createForm.start_datetime.split("T")[1] ?? ""} onChange={e => setCreateForm({ ...createForm, start_datetime: `${createForm.start_datetime.split("T")[0]}T${e.target.value}` })} /></label>
+            <label>메모<input className="input" value={createForm.memo} onChange={e => setCreateForm({ ...createForm, memo: e.target.value })} /></label>
+          </div>
+          {createError && <p role="alert">{createError}</p>}
+          <div className="row" style={{ marginTop: 12 }}>
+            <button className="btn" type="submit" disabled={saving}>{saving ? "등록 중…" : "예약 등록"}</button>
+            <button className="btn secondary" type="button" disabled={saving} onClick={() => setCreating(false)}>닫기</button>
+          </div>
+        </form>
+      )}
+
+      {view === "list" && (
+        <div className="cal-toolbar">
+          <input className="input" aria-label="예약 검색" placeholder="이름 · 연락처 · 접수 경로" value={search} onChange={e => setSearch(e.target.value)} />
+          <select className="input" aria-label="예약 상태" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+            <option value="">전체 상태</option>
+            {Array.from(new Set(rows.map(r => r.status).filter(Boolean))).map(status => <option key={status}>{status}</option>)}
+          </select>
+        </div>
+      )}
 
       {/* 메인 레이아웃 */}
       <div className="cal-outer">
-        <div className="cal-layout">
+        <div className={view === "calendar" ? "cal-layout" : undefined}>
           {/* 달력 */}
-          <div className="cal-wrap">
+          {view === "calendar" && <div className="cal-wrap">
             <Calendar
               onChange={(v) => setValue(v)}
               value={value}
@@ -311,24 +414,24 @@ export default function NaverCalendarPage() {
                 return <span className={cls}>{count}건</span>;
               }}
             />
-          </div>
+          </div>}
 
           {/* 오른쪽 예약 목록 */}
           <div className="res-panel">
             <div className="res-panel-header">
-              <div className="res-panel-date">{formatDateHeader(selectedDate)}</div>
+              <div className="res-panel-date">{view === "calendar" ? formatDateHeader(selectedDate) : "예약 목록"}</div>
               <div className="res-panel-count">
-                {selectedRows.length === 0 ? "예약 없음" : `예약 ${selectedRows.length}건`}
+                {displayRows.length === 0 ? "예약 없음" : `예약 ${displayRows.length}건`}
               </div>
             </div>
 
-            {selectedRows.length === 0 ? (
+            {displayRows.length === 0 ? (
               <div style={{ padding: "32px 16px", textAlign: "center", color: "#9ca3af", fontSize: 13 }}>
-                이 날짜에 예약이 없습니다.
+                {view === "calendar" ? "이 날짜에 예약이 없습니다." : "조건에 맞는 예약이 없습니다."}
               </div>
             ) : (
               <div className="res-list">
-                {selectedRows.map((r) => {
+                {displayRows.map((r) => {
                   const cancelled = isCancelled(r);
                   const purpose = getPurpose(r);
                   const source = getSourceLabel(r);
@@ -341,6 +444,7 @@ export default function NaverCalendarPage() {
                     <div key={r.event_id} className="res-card" onClick={() => setSelected(r)}
                       style={{ opacity: cancelled ? 0.55 : 1 }}>
                       <div className="res-card-top">
+                        {view === "list" && <span>{r.start_datetime?.slice(0, 10)}</span>}
                         <div className="res-time">{r.start_datetime?.slice(11, 16) || "-"}</div>
                         <div className="res-name" style={{ textDecoration: cancelled ? "line-through" : "none", color: cancelled ? "#9ca3af" : "#111827" }}>
                           {r.customer_name || "-"}
