@@ -346,16 +346,16 @@ function PayActions({ payment, openMenuId, setOpenMenuId, onEdit, onCancel, onRe
   return (
     <>
       {/* PC: 버튼 한 줄 */}
-      <div className="pay-actions-pc" style={{ display: "flex", gap: 4, alignItems: "center" }}>
+      <div className="pay-actions-pc" style={{ display: "flex", gap: 4, alignItems: "center", justifyContent: "flex-end" }}>
         <button style={btnBase} onClick={onEdit}>수정</button>
         <button style={btnBase} onClick={onCancel}>결제 취소</button>
         {onRefund && <button style={btnBase} onClick={onRefund}>환불</button>}
-        <button style={{ ...btnBase, color: "#dc2626", border: "1px solid #fca5a5" }} onClick={onDelete}>삭제</button>
+        <button style={{ ...btnBase, marginLeft: 8, color: "#dc2626", border: "1px solid #fca5a5" }} onClick={onDelete}>삭제</button>
       </div>
       {/* 모바일: 수정 + 더보기 */}
-      <div className="pay-actions-mobile" style={{ display: "none", gap: 4, alignItems: "center", position: "relative" }}>
+      <div className="pay-actions-mobile" style={{ display: "none", gap: 4, alignItems: "center", justifyContent: "flex-end", position: "relative" }}>
         <button style={btnBase} onClick={onEdit}>수정</button>
-        <button style={btnBase} onClick={() => setOpenMenuId(isOpen ? null : payment.payment_id)}>⋯</button>
+        <button style={btnBase} aria-label="결제 관리 더보기" aria-expanded={isOpen} onClick={() => setOpenMenuId(isOpen ? null : payment.payment_id)}>⋯</button>
         {isOpen && (
           <div style={{
             position: "fixed", zIndex: 9999,
@@ -905,7 +905,7 @@ export default function MemberDetailPage() {
               <span style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.2 }}>{data.member.name}</span>
               {(() => {
                 const st = getMemberStatus(data.member);
-                return <span style={{ background: `${st.color}18`, color: st.color, padding: "2px 8px", borderRadius: 999, fontSize: 12, fontWeight: 600 }}>{st.text}</span>;
+                return <span style={{ background: `${st.color}18`, color: st.color, padding: "2px 8px", borderRadius: 999, fontSize: 12, fontWeight: 600 }}>회원 상태: {st.text}</span>;
               })()}
               {Number(data.member.remaining_count || 0) > 0 && Number(data.member.remaining_count) <= 3 && (
                 <span style={{ background: "rgba(255,77,109,.12)", color: "#ff4d6d", padding: "2px 8px", borderRadius: 999, fontSize: 12, fontWeight: 600 }}>횟수부족</span>
@@ -980,7 +980,11 @@ export default function MemberDetailPage() {
                 <SumItem label="이용기간" value={
                   (data.member.start_date?.slice(0,10) || "-") + " ~ " + (data.member.end_date?.slice(0,10) || "-")
                 } nowrap />
-                <SumItem label="잔여" valueEl={(() => { const r = getRemaining(data.member); return <strong style={{ color: r.color, fontSize: 14 }}>{r.text}</strong>; })()} />
+                {data.member.status !== "REST" && data.member.start_date?.slice(0, 10) > todayKst ? (
+                  <SumItem label="회원권" value={`${data.member.start_date.slice(0, 10)} 시작 예정`} />
+                ) : (
+                  <SumItem label="잔여" valueEl={(() => { const r = getRemaining(data.member); return <strong style={{ color: r.color, fontSize: 14 }}>{r.text}</strong>; })()} />
+                )}
                 <SumItem label="락커" value={data.member.locker_no || "없음"} />
               </div>
 
