@@ -367,10 +367,12 @@ function BranchModal({
 export default function BranchesPage() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [loading, setLoading] = useState(true);
+  const [canAddBranch, setCanAddBranch] = useState(false);
   const [modal, setModal] = useState<{ open: boolean; data: Partial<Branch> | null }>({ open: false, data: null });
 
   const load = async () => {
     setLoading(true);
+    setCanAddBranch(false);
     try {
       const res = await fetch("/api/hq/branches");
       if (!res.ok) {
@@ -382,6 +384,7 @@ export default function BranchesPage() {
       const json = await res.json();
       console.log("[hq/branches] response", json);
       setBranches(json.data ?? json.items ?? []);
+      setCanAddBranch(json.success === true);
     } catch (e) {
       console.error("[hq/branches] fetch failed", e);
     } finally {
@@ -411,11 +414,11 @@ export default function BranchesPage() {
           <h1 className="text-[20px] font-black tracking-tight" style={{ color: "#111827" }}>지점 관리</h1>
           <p className="mt-0.5 text-[13px]" style={{ color: "#6B7280" }}>지점별 운영시간, 회비, 연락처, SNS를 관리합니다.</p>
         </div>
-        <button onClick={() => setModal({ open: true, data: null })}
+        {canAddBranch && <button onClick={() => setModal({ open: true, data: null })}
           className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-bold transition-colors hover:opacity-90 shrink-0"
           style={{ background: "#EF3B2D", color: "#FFF" }}>
           <Plus size={15} /> 지점 추가
-        </button>
+        </button>}
       </div>
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">

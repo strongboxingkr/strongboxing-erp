@@ -1,3 +1,4 @@
+import { getBranchSmsSender } from "@/lib/branch-integrations";
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { SolapiMessageService } from "solapi";
@@ -7,14 +8,6 @@ const cleanPhone = (phone: string) => {
   return String(phone || "").replace(/[^0-9]/g, "");
 };
 
-const getFromNumber = (branchName: string) => {
-  if (branchName === "철산점") return process.env.SOLAPI_FROM_CHULSAN;
-  if (branchName === "목동점") return process.env.SOLAPI_FROM_MOKDONG;
-  if (branchName === "개봉점") return process.env.SOLAPI_FROM_GAEBONG;
-  if (branchName === "신정점") return process.env.SOLAPI_FROM_SINJEONG;
-
-  return process.env.SOLAPI_FROM_CHULSAN;
-};
 
 const makeConfirmMessage = (reservation: any) => {
   const date =
@@ -135,7 +128,7 @@ export async function POST(req: Request) {
       } else {
         const apiKey = process.env.SOLAPI_API_KEY;
         const apiSecret = process.env.SOLAPI_API_SECRET;
-        const from = cleanPhone(getFromNumber(safeBranchName) || "");
+        const from = cleanPhone(getBranchSmsSender(safeBranchName) || "");
 
         if (!apiKey || !apiSecret || !from) {
           smsError = "발송 설정이 없습니다. 관리자에게 문의하세요.";

@@ -16,6 +16,7 @@ export default function SettingsPage() {
   const [user, setUser] = useState<any>(null);
   const [rows, setRows] = useState<any[]>([]);
   const [selectedType, setSelectedType] = useState("PASS_PRODUCT");
+  const canAddBranch = user?.role === "OWNER" || user?.role === "ADMIN";
   const [autoSms, setAutoSms] = useState<any>(null);
   const [alertPhones, setAlertPhones] = useState<any[]>([]);
   const [alertPhoneForm, setAlertPhoneForm] = useState({ branch: "", phone: "" });
@@ -72,6 +73,7 @@ export default function SettingsPage() {
   }, [selectedType]);
 
   const save = async () => {
+    if (selectedType === "BRANCH" && !canAddBranch) return;
     const res = await fetch("/api/settings/add", {
       method: "POST",
       headers: {
@@ -268,7 +270,8 @@ export default function SettingsPage() {
 
         <div className="row" style={{ flexWrap: "wrap" }}>
           {optionTypes
-            .filter((type) => !isDirectorOnly || type.value === "PASS_PRODUCT")
+            .filter((type) => (!isDirectorOnly || type.value === "PASS_PRODUCT") &&
+              (type.value !== "BRANCH" || canAddBranch))
             .map((type) => (
             <button
               key={type.value}
@@ -281,7 +284,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      <div className="card" style={{ marginBottom: 16 }}>
+      {(selectedType !== "BRANCH" || canAddBranch) && <div className="card" style={{ marginBottom: 16 }}>
         <h2>
           {optionTypes.find((t) => t.value === selectedType)?.label} 추가
         </h2>
@@ -338,7 +341,7 @@ export default function SettingsPage() {
             <button className="btn" style={{ width: "100%" }} onClick={save}>추가</button>
           </div>
         </div>
-      </div>
+      </div>}
 
       <div className="table-wrap">
         <table>

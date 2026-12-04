@@ -1,3 +1,4 @@
+import { getBranchSmsSender } from "@/lib/branch-integrations";
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { SolapiMessageService } from "solapi";
@@ -519,7 +520,7 @@ async function sendAttendanceSms(member: any) {
     );
     if (already[0].cnt > 0) return;
 
-    const from = getFromNumber(member.branch_name);
+    const from = getBranchSmsSender(member.branch_name);
 
     if (!from) return;
 
@@ -595,7 +596,7 @@ async function sendCheckoutSms(member: any) {
     );
     if (already[0].cnt > 0) return;
 
-    const from = getFromNumber(member.branch_name);
+    const from = getBranchSmsSender(member.branch_name);
 
     if (!from) return;
 
@@ -644,13 +645,4 @@ ${member.name} 회원님이 ${timeText} 퇴실했습니다.`;
 
 function cleanPhone(phone: string) {
   return String(phone || "").replace(/[^0-9]/g, "");
-}
-
-function getFromNumber(branchName: string) {
-  if (branchName === "철산점") return process.env.SOLAPI_FROM_CHULSAN;
-  if (branchName === "목동점") return process.env.SOLAPI_FROM_MOKDONG;
-  if (branchName === "개봉점") return process.env.SOLAPI_FROM_GAEBONG;
-  if (branchName === "신정점") return process.env.SOLAPI_FROM_SINJEONG;
-
-  return process.env.SOLAPI_FROM_CHULSAN;
 }

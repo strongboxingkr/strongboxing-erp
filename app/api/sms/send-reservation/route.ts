@@ -1,3 +1,4 @@
+import { getBranchSmsSender } from "@/lib/branch-integrations";
 import { NextResponse } from "next/server";
 import { SolapiMessageService } from "solapi";
 import pool from "@/lib/db";
@@ -7,14 +8,6 @@ const cleanPhone = (phone: string) => {
   return String(phone || "").replace(/[^0-9]/g, "");
 };
 
-const getFromNumber = (branchName: string) => {
-  if (branchName === "철산점") return process.env.SOLAPI_FROM_CHULSAN;
-  if (branchName === "목동점") return process.env.SOLAPI_FROM_MOKDONG;
-  if (branchName === "개봉점") return process.env.SOLAPI_FROM_GAEBONG;
-  if (branchName === "신정점") return process.env.SOLAPI_FROM_SINJEONG;
-
-  return process.env.SOLAPI_FROM_CHULSAN;
-};
 
 export async function POST(req: Request) {
   try {
@@ -50,7 +43,7 @@ export async function POST(req: Request) {
       });
     }
 
-    const from = cleanPhone(getFromNumber(branch_name) || "");
+    const from = cleanPhone(getBranchSmsSender(branch_name) || "");
     const to = cleanPhone(phone);
 
     if (!from) {

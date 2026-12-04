@@ -1,3 +1,4 @@
+import { getBranchSmsSender } from "@/lib/branch-integrations";
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { VALID_COUNT_PASS_SQL } from "@/lib/count-pass-alerts";
@@ -13,13 +14,6 @@ function addDays(dateStr: string, d: number) {
 
 const cleanPhone = (phone: string) => String(phone || "").replace(/[^0-9]/g, "");
 
-const getFromNumber = (branchName: string) => {
-  if (branchName === "철산점") return process.env.SOLAPI_FROM_CHULSAN;
-  if (branchName === "목동점") return process.env.SOLAPI_FROM_MOKDONG;
-  if (branchName === "개봉점") return process.env.SOLAPI_FROM_GAEBONG;
-  if (branchName === "신정점") return process.env.SOLAPI_FROM_SINJEONG;
-  return process.env.SOLAPI_FROM_CHULSAN;
-};
 
 export async function GET(req: Request) {
   // cron 호출: Authorization: Bearer <CRON_SECRET> 헤더로 인증
@@ -110,7 +104,7 @@ export async function GET(req: Request) {
           .replace(/{end_date}/g, t.end_date ? String(t.end_date).slice(0, 10) : "")
           .replace(/{remaining_count}/g, t.remaining_count != null ? String(t.remaining_count) : "");
 
-        const from = getFromNumber(t.branch_name);
+        const from = getBranchSmsSender(t.branch_name);
         const to = cleanPhone(t.phone);
 
         let sendStatus = "FAILED";

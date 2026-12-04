@@ -3,23 +3,22 @@
 import { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 
-const branches = ["철산점", "목동점", "개봉점", "신정점"];
-
 const roleLabel = (role: string) => {
   if (role === "OWNER") return "대표";
-  if (role === "MANAGER") return "관장";
+  if (role === "DIRECTOR" || role === "MANAGER") return "관장";
   return role;
 };
 
 export default function UsersPage() {
   const [users, setUsers] = useState<any[]>([]);
+  const [branches, setBranches] = useState<string[]>([]);
 
   const [form, setForm] = useState({
     login_id: "",
     password: "",
     name: "",
-    role: "MANAGER",
-    branch_name: "철산점",
+    role: "DIRECTOR",
+    branch_name: "",
   });
 
   const loadUsers = async () => {
@@ -30,6 +29,10 @@ export default function UsersPage() {
 
   useEffect(() => {
     loadUsers();
+    fetch("/api/settings?option_type=BRANCH")
+      .then(res => res.json())
+      .then(data => setBranches([...new Set<string>((data.rows || []).map((row: { option_name: string }) => row.option_name))]))
+      .catch(() => setBranches([]));
   }, []);
 
   const saveUser = async () => {
@@ -48,7 +51,7 @@ export default function UsersPage() {
       return;
     }
 
-    if (form.role === "MANAGER" && !form.branch_name) {
+    if (form.role === "DIRECTOR" && !form.branch_name) {
       alert("관장 계정은 지점을 선택해주세요.");
       return;
     }
@@ -75,8 +78,8 @@ export default function UsersPage() {
         login_id: "",
         password: "",
         name: "",
-        role: "MANAGER",
-        branch_name: "철산점",
+        role: "DIRECTOR",
+        branch_name: "",
       });
 
       loadUsers();
@@ -147,12 +150,12 @@ export default function UsersPage() {
                 ...form,
                 role: e.target.value,
                 branch_name:
-                  e.target.value === "OWNER" ? "" : form.branch_name || "철산점",
+                  e.target.value === "OWNER" ? "" : form.branch_name,
               })
             }
           >
             <option value="OWNER">대표</option>
-            <option value="MANAGER">관장</option>
+            <option value="DIRECTOR">관장</option>
           </select>
 
           <select
@@ -166,7 +169,7 @@ export default function UsersPage() {
               })
             }
           >
-            {form.role === "OWNER" && <option value="">전체지점</option>}
+            <option value="">{form.role === "OWNER" ? "전체지점" : "지점 선택"}</option>
 
             {branches.map((b) => (
               <option key={b}>{b}</option>

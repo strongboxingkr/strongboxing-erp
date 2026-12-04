@@ -1,3 +1,4 @@
+import { getBranchSmsSender } from "@/lib/branch-integrations";
 import { NextResponse } from "next/server";
 import { SolapiMessageService } from "solapi";
 import pool from "@/lib/db";
@@ -5,13 +6,6 @@ import { getUserFromRequest, isAdminOrOwner, canAccessBranch } from "@/lib/auth"
 
 const cleanPhone = (phone: string) => String(phone || "").replace(/[^0-9]/g, "");
 
-const getFromNumber = (branchName: string) => {
-  if (branchName === "철산점") return process.env.SOLAPI_FROM_CHULSAN;
-  if (branchName === "목동점") return process.env.SOLAPI_FROM_MOKDONG;
-  if (branchName === "개봉점") return process.env.SOLAPI_FROM_GAEBONG;
-  if (branchName === "신정점") return process.env.SOLAPI_FROM_SINJEONG;
-  return process.env.SOLAPI_FROM_CHULSAN;
-};
 
 // GET: 지점의 알림 수신 번호 조회 + 오늘 마지막 발송 로그
 export async function GET(req: Request) {
@@ -127,7 +121,7 @@ export async function POST(req: Request) {
     }
 
     // 발신번호 확인
-    const from = cleanPhone(getFromNumber(branch_name) || "");
+    const from = cleanPhone(getBranchSmsSender(branch_name) || "");
     if (!from) {
       return NextResponse.json({ success: false, message: "발신번호가 설정되지 않았습니다." });
     }

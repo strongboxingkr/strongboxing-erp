@@ -40,8 +40,6 @@ const isMobileStyle = `
 }
 `;
 
-const branches = ["철산점", "목동점", "개봉점", "신정점"];
-
 const targetTypes = [
   { value: "BRANCH_MEMBERS", label: "지점 전체 회원" },
   { value: "EXPIRING_3DAYS", label: "만료 3일 이내 회원" },
@@ -125,11 +123,16 @@ export default function SmsPage() {
   const [editMessages, setEditMessages] = useState<Record<number, string>>({});
   const [savedMessages, setSavedMessages] = useState<Record<number, string>>({});
   const [todayLogs, setTodayLogs] = useState<any[]>([]);
+  const [branches, setBranches] = useState<string[]>([]);
   const [saveStatus, setSaveStatus] = useState<Record<number, "saving" | "ok" | "err">>({});
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
+    apiFetch("/api/settings?option_type=BRANCH")
+      .then(res => res.json())
+      .then(data => setBranches([...new Set<string>((data.rows || []).map((row: { option_name: string }) => row.option_name))]))
+      .catch(() => setBranches([]));
     const saved = localStorage.getItem("user");
     if (saved) {
       const u = JSON.parse(saved);
@@ -356,7 +359,7 @@ export default function SmsPage() {
   };
 
   const todayStr = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const todayLogsByBranch = ["철산점", "목동점", "개봉점", "신정점"].map((b) => ({
+  const todayLogsByBranch = branches.map((b) => ({
     branch: b,
     logs: todayLogs.filter((l) => l.branch_name === b),
   }));

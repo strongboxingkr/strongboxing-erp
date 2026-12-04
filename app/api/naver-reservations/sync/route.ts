@@ -3,21 +3,16 @@ import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { SolapiMessageService } from "solapi";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
+import { getBranchProfiles, getBranchSmsSender } from "@/lib/branch-integrations";
 import pool from "@/lib/db";
 import { getUserFromRequest, isAdminOrOwner } from "@/lib/auth";
 import { kstToday } from "@/lib/membership-ops";
 
-const receiptSenderKeys: Record<string, string> = {
-  철산점: "SOLAPI_FROM_CHULSAN",
-  목동점: "SOLAPI_FROM_MOKDONG",
-  개봉점: "SOLAPI_FROM_GAEBONG",
-  신정점: "SOLAPI_FROM_SINJEONG",
-};
 
 async function sendHomepageReceipt(db: PoolConnection, booking: {
   branch: string; name: string; phone: string; date: string; time: string;
 }) {
-  const from = (process.env[receiptSenderKeys[booking.branch]] || "").replace(/\D/g, "");
+  const from = (getBranchSmsSender(booking.branch) || "").replace(/\D/g, "");
   const to = booking.phone;
   const { SOLAPI_API_KEY: apiKey, SOLAPI_API_SECRET: apiSecret } = process.env;
   if (!/^010\d{8}$/.test(to) || !from || !apiKey || !apiSecret) return "skipped";
@@ -90,11 +85,10 @@ function cleanText(text: string) {
 }
 
 function detectBranch(text: string) {
-  if (text.includes("철산")) return "철산점";
-  if (text.includes("목동")) return "목동점";
-  if (text.includes("개봉")) return "개봉점";
-  if (text.includes("신정")) return "신정점";
-  return "미확인";
+  const branches = [...getBranchProfiles().keys()].sort((a,b) => b.length - a.length);
+  return branches.find(branch => text.includes(branch))
+    ?? branches.find(branch => text.includes(branch.replace(/점$/, "")))
+    ?? "미확인";
 }
 
 function detectStatus(text: string) {
@@ -407,7 +401,7 @@ export async function GET(req: Request) {
         const hp = pickHomepageReservation(subject, fullText);
         branch_name = hp.branch_name;
 
-        if (!["철산점", "목동점", "개봉점", "신정점"].includes(branch_name)) {
+        if (!getBranchProfiles().has(branch_name)) {
           branch_name = detectBranch(fullText);
         }
 

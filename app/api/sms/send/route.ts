@@ -1,4 +1,5 @@
-﻿import { NextResponse } from "next/server";
+import { getBranchSmsSender } from "@/lib/branch-integrations";
+import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { SolapiMessageService } from "solapi";
 import { getUserFromRequest, isAdminOrOwner } from "@/lib/auth";
@@ -7,25 +8,6 @@ const cleanPhone = (phone: string) => {
   return String(phone || "").replace(/[^0-9]/g, "");
 };
 
-const getFromNumber = (branchName: string) => {
-  if (branchName === "철산점") {
-    return process.env.SOLAPI_FROM_CHULSAN;
-  }
-
-  if (branchName === "목동점") {
-    return process.env.SOLAPI_FROM_MOKDONG;
-  }
-
-  if (branchName === "개봉점") {
-    return process.env.SOLAPI_FROM_GAEBONG;
-  }
-
-  if (branchName === "신정점") {
-    return process.env.SOLAPI_FROM_SINJEONG;
-  }
-
-  return process.env.SOLAPI_FROM_CHULSAN;
-};
 
 export async function POST(req: Request) {
   try {
@@ -65,7 +47,7 @@ export async function POST(req: Request) {
       });
     }
 
-    const from = getFromNumber(branch_name);
+    const from = getBranchSmsSender(branch_name);
 
     if (!from) {
       return NextResponse.json({
@@ -124,9 +106,9 @@ export async function POST(req: Request) {
           name,
           phone
         FROM members
-        WHERE member_id IN (${placeholders})
+        WHERE branch_name = ? AND member_id IN (${placeholders})
         `,
-        selected_members
+        [branch_name, ...selected_members]
       );
 
       targets = rows;

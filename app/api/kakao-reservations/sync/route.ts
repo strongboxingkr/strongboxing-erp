@@ -1,31 +1,20 @@
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { getUserFromRequest, isAdminOrOwner } from "@/lib/auth";
+import { getBranchProfiles } from "@/lib/branch-integrations";
 import Imap from "imap";
 import { simpleParser } from "mailparser";
 
-const BRANCH_ACCOUNTS = [
-  {
-    email: "gaebong@strongboxing.kr",
-    password: process.env.HIWORKS_GAEBONG_PW || "",
-    branch_name: "개봉점",
-  },
-  {
-    email: "sinjeong@strongboxing.kr",
-    password: process.env.HIWORKS_SINJEONG_PW || "",
-    branch_name: "신정점",
-  },
-  {
-    email: "mokdong@strongboxing.kr",
-    password: process.env.HIWORKS_MOKDONG_PW || "",
-    branch_name: "목동점",
-  },
-  {
-    email: "cheolsan@strongboxing.kr",
-    password: process.env.HIWORKS_CHEOLSAN_PW || "",
-    branch_name: "철산점",
-  },
-];
+const legacyMailboxes: Record<string,string> = {
+  GAEBONG: "gaebong", SINJEONG: "sinjeong", MOKDONG: "mokdong", CHULSAN: "cheolsan",
+};
+function getBranchAccounts() {
+  return Array.from(getBranchProfiles(), ([branch_name, profile]) => ({
+    branch_name,
+    email: process.env[`HIWORKS_${profile}_EMAIL`] || (legacyMailboxes[profile] ? legacyMailboxes[profile] + "@strongboxing.kr" : ""),
+    password: process.env[`HIWORKS_${profile}_PW`] || "",
+  })).filter(account => account.email && account.password);
+}
 
 interface KakaoMail {
   uid: string;
@@ -201,7 +190,7 @@ export async function POST(request: Request) {
   let totalSkipped = 0;
   const errors: string[] = [];
 
-  for (const account of BRANCH_ACCOUNTS) {
+  for (const account of getBranchAccounts()) {
     if (!account.password) {
       errors.push(`${account.branch_name}: 비밀번호 환경변수 없음`);
       continue;
