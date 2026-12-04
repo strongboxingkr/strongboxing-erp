@@ -13,7 +13,7 @@ export async function GET(req: Request) {
 
     const [rows]: any = await pool.query(
       `SELECT member_id, name, phone, phone_last4, branch_name, product_name, pass_type,
-              start_date, end_date, remaining_count, checkin_code,
+              start_date, end_date, remaining_count, weekly_limit, checkin_code,
               has_uniform, has_locker, locker_no, status, memo,
               member_no, gender, birth_date, join_date, emergency_contact, address, staff_name,
               attendance_sms_enabled, checkin_sms_enabled, checkout_sms_enabled

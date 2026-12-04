@@ -9,6 +9,13 @@ import { nextRenewalStart } from "@/lib/renewal-dates";
 const money = (v: any) =>
   `${Number(v || 0).toLocaleString()}원`;
 
+function membershipLabel(productName: string | null | undefined, weeklyLimit: number | null | undefined) {
+  if (!productName) return "-";
+  return Number(weeklyLimit) > 0 && !/^주\s*\d+\s*회/.test(productName)
+    ? `주${weeklyLimit}회 · ${productName}`
+    : productName;
+}
+
 function addMonths(dateString: string, months: number) {
   const date = new Date(dateString);
   date.setMonth(date.getMonth() + months);
@@ -863,7 +870,7 @@ export default function MemberDetailPage() {
 
   const getRemaining = (m: any) => {
     if (m.status === "REST") return { text: "휴회중", color: "#f59e0b" };
-    if (m.pass_type === "COUNT") {
+    if (m.pass_type === "COUNT" || Number(m.weekly_limit) > 0) {
       const c = Number(m.remaining_count ?? 0);
       return c > 0 ? { text: `${c}회`, color: "#60a5fa" } : { text: "0회", color: "#ef4444" };
     }
@@ -976,7 +983,7 @@ export default function MemberDetailPage() {
 
               {/* 현재 회원권 */}
               <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 20px", alignItems: "center" }}>
-                <SumItem label="상품" value={data.member.product_name || "-"} />
+                <SumItem label="상품" value={membershipLabel(data.member.product_name, data.member.weekly_limit)} />
                 <SumItem label="이용기간" value={
                   (data.member.start_date?.slice(0,10) || "-") + " ~ " + (data.member.end_date?.slice(0,10) || "-")
                 } nowrap />
@@ -1119,15 +1126,17 @@ export default function MemberDetailPage() {
                 {data.member.product_name && (
                   <tr>
                     <td><strong>{data.member.status === "REST" ? "휴회 중" : data.member.start_date?.slice(0, 10) > todayKst ? "시작 예정" : data.member.status === "EXPIRED" || data.member.end_date?.slice(0, 10) < todayKst ? "만료" : "현재 회원권"}</strong></td>
-                    <td>{data.member.product_name}</td>
+                    <td>{membershipLabel(data.member.product_name, data.member.weekly_limit)}</td>
                     <td><span className="pass-date">{data.member.start_date?.slice(0, 10) || "-"} ~</span>{" "}<span className="pass-date">{data.member.end_date?.slice(0, 10) || "-"}</span></td>
-                    <td>{data.member.pass_type === "COUNT" ? data.member.remaining_count == null ? "기록 없음" : `${data.member.remaining_count}회` : "—"}</td>
+                    <td>{data.member.pass_type === "COUNT" || Number(data.member.weekly_limit) > 0
+                      ? data.member.remaining_count == null ? "기록 없음" : `${data.member.remaining_count}회`
+                      : "—"}</td>
                   </tr>
                 )}
                 {queuedPasses.map(p => (
                   <tr key={p.payment_id}>
                     <td><strong>{p.end_date.slice(0, 10) < todayKst ? "예약 기간 종료" : p.start_date.slice(0, 10) > todayKst ? "시작 예정" : "시작 대기"}</strong></td>
-                    <td>{p.product_name}</td>
+                    <td>{membershipLabel(p.product_name, p.scheduled_weekly_limit)}</td>
                     <td><span className="pass-date">{p.start_date.slice(0, 10)} ~</span>{" "}<span className="pass-date">{p.end_date.slice(0, 10)}</span></td>
                     <td>{p.pass_type === "COUNT" ? p.total_count == null ? "기록 없음" : `${p.total_count}회` : "—"}</td>
                   </tr>
@@ -1138,7 +1147,7 @@ export default function MemberDetailPage() {
                   .map(p => (
                     <tr key={p.payment_id}>
                       <td><strong>지난 회원권</strong></td>
-                      <td>{p.product_name}</td>
+                      <td>{membershipLabel(p.product_name, p.scheduled_weekly_limit)}</td>
                       <td><span className="pass-date">{p.start_date.slice(0, 10)} ~</span>{" "}<span className="pass-date">{p.end_date.slice(0, 10)}</span></td>
                       <td>{p.pass_type === "COUNT" ? "기록 없음" : "—"}</td>
                     </tr>
@@ -1539,7 +1548,7 @@ export default function MemberDetailPage() {
             <div style={{ padding: "14px 20px", borderBottom: "1px solid #e5e7eb", display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
               <div>
                 <div style={{ fontSize: 15, fontWeight: 700 }}>회원권 재등록</div>
-                <div style={{ fontSize: 13, color: "#6b7280", marginTop: 2 }}>{data.member.name} · 현재: {data.member.product_name} · 만료: {data.member.end_date?.slice(0,10) || "-"}</div>
+                <div style={{ fontSize: 13, color: "#6b7280", marginTop: 2 }}>{data.member.name} · 현재: {membershipLabel(data.member.product_name, data.member.weekly_limit)} · 만료: {data.member.end_date?.slice(0,10) || "-"}</div>
               </div>
               <button onClick={() => setShowReregModal(false)} style={{ background: "none", border: "none", fontSize: 20, color: "#9ca3af", cursor: "pointer" }}>✕</button>
             </div>
