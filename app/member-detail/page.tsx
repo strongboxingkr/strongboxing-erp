@@ -1092,38 +1092,56 @@ export default function MemberDetailPage() {
           )}
 
           {tab === "PAY" && (
-            <div className="card" style={{ marginBottom: 12 }}>
-              <h2 style={{ fontSize: 15, margin: "0 0 8px" }}>회원권 목록</h2>
-              <div style={{ display: "grid", gap: 8 }}>
+            <div className="card" style={{ marginBottom: 12, padding: 0, overflow: "hidden" }}>
+              <h2 id="member-pass-list-heading" style={{ fontSize: 15, margin: 0, padding: "14px 18px" }}>회원권 목록</h2>
+              <style>{`
+                .member-pass-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
+                .member-pass-table th, .member-pass-table td {
+                  padding: 10px 18px; border-top: 1px solid #e5e7eb;
+                  text-align: left; vertical-align: middle; overflow-wrap: anywhere;
+                }
+                .member-pass-table th { background: #f5f6f8; color: #475569; font-weight: 700; }
+                .member-pass-table .pass-date { display: inline-block; white-space: nowrap; }
+                @media (max-width: 640px) {
+                  .member-pass-table th, .member-pass-table td { padding: 8px 6px; font-size: 12px; }
+                }
+              `}</style>
+              <table className="member-pass-table" aria-labelledby="member-pass-list-heading">
+                <colgroup><col style={{ width: "20%" }} /><col style={{ width: "25%" }} /><col style={{ width: "36%" }} /><col style={{ width: "19%" }} /></colgroup>
+                <thead><tr>
+                  <th scope="col">상태</th><th scope="col">회원권</th><th scope="col">이용기간</th><th scope="col">잔여횟수</th>
+                </tr></thead>
+                <tbody>
                 {data.member.product_name && (
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", padding: "8px 0" }}>
-                    <strong>{data.member.status === "REST" ? "휴회 중" : data.member.start_date?.slice(0, 10) > todayKst ? "시작 예정" : data.member.status === "EXPIRED" || data.member.end_date?.slice(0, 10) < todayKst ? "만료" : "현재 회원권"}</strong>
-                    <span>{data.member.product_name}</span>
-                    <span>{data.member.start_date?.slice(0, 10) || "-"} ~ {data.member.end_date?.slice(0, 10) || "-"}</span>
-                    {data.member.pass_type === "COUNT" && <span>잔여 {data.member.remaining_count == null ? "기록 없음" : `${data.member.remaining_count}회`}</span>}
-                  </div>
+                  <tr>
+                    <td><strong>{data.member.status === "REST" ? "휴회 중" : data.member.start_date?.slice(0, 10) > todayKst ? "시작 예정" : data.member.status === "EXPIRED" || data.member.end_date?.slice(0, 10) < todayKst ? "만료" : "현재 회원권"}</strong></td>
+                    <td>{data.member.product_name}</td>
+                    <td><span className="pass-date">{data.member.start_date?.slice(0, 10) || "-"} ~</span>{" "}<span className="pass-date">{data.member.end_date?.slice(0, 10) || "-"}</span></td>
+                    <td>{data.member.pass_type === "COUNT" ? data.member.remaining_count == null ? "기록 없음" : `${data.member.remaining_count}회` : "—"}</td>
+                  </tr>
                 )}
                 {queuedPasses.map(p => (
-                  <div key={p.payment_id} style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", padding: "8px 0", borderTop: "1px solid #e5e7eb" }}>
-                    <strong>{p.end_date.slice(0, 10) < todayKst ? "예약 기간 종료" : p.start_date.slice(0, 10) > todayKst ? "시작 예정" : "시작 대기"}</strong>
-                    <span>{p.product_name}</span>
-                    <span>{p.start_date.slice(0, 10)} ~ {p.end_date.slice(0, 10)}</span>
-                    {p.pass_type === "COUNT" && <span>{p.total_count == null ? "횟수 기록 없음" : `${p.total_count}회`}</span>}
-                  </div>
+                  <tr key={p.payment_id}>
+                    <td><strong>{p.end_date.slice(0, 10) < todayKst ? "예약 기간 종료" : p.start_date.slice(0, 10) > todayKst ? "시작 예정" : "시작 대기"}</strong></td>
+                    <td>{p.product_name}</td>
+                    <td><span className="pass-date">{p.start_date.slice(0, 10)} ~</span>{" "}<span className="pass-date">{p.end_date.slice(0, 10)}</span></td>
+                    <td>{p.pass_type === "COUNT" ? p.total_count == null ? "기록 없음" : `${p.total_count}회` : "—"}</td>
+                  </tr>
                 ))}
                 {listedPasses.filter(p => Number(p.membership_pending) !== 1
                   && p.end_date.slice(0, 10) < todayKst
                   && !(p.product_name === data.member.product_name && p.start_date.slice(0, 10) === data.member.start_date?.slice(0, 10)))
                   .map(p => (
-                    <div key={p.payment_id} style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", padding: "8px 0", borderTop: "1px solid #e5e7eb" }}>
-                      <strong>지난 회원권</strong>
-                      <span>{p.product_name}</span>
-                      <span>{p.start_date.slice(0, 10)} ~ {p.end_date.slice(0, 10)}</span>
-                      {p.pass_type === "COUNT" && <span>잔여 기록 없음</span>}
-                    </div>
+                    <tr key={p.payment_id}>
+                      <td><strong>지난 회원권</strong></td>
+                      <td>{p.product_name}</td>
+                      <td><span className="pass-date">{p.start_date.slice(0, 10)} ~</span>{" "}<span className="pass-date">{p.end_date.slice(0, 10)}</span></td>
+                      <td>{p.pass_type === "COUNT" ? "기록 없음" : "—"}</td>
+                    </tr>
                   ))}
-                {!data.member.product_name && listedPasses.length === 0 && <span>조회할 회원권 기록이 없습니다.</span>}
-              </div>
+                {!data.member.product_name && listedPasses.length === 0 && <tr><td colSpan={4}>조회할 회원권 기록이 없습니다.</td></tr>}
+                </tbody>
+              </table>
             </div>
           )}
 
