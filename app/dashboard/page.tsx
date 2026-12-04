@@ -142,7 +142,9 @@ export default function DashboardPage() {
         .dashboard-date-label { display:none; }
         .dashboard-peak-heading { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
         .dashboard-peak-periods { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
-        .dashboard-peak-periods select { width:auto; max-width:100%; height:32px; }
+        .dashboard-peak-periods select.input,
+        .dashboard-peak-periods button { box-sizing:border-box; height:32px; line-height:normal; }
+        .dashboard-peak-periods select.input { width:auto; max-width:100%; padding:0 8px; }
         .dashboard-peak-periods button { white-space:nowrap; }
         .dashboard-peak-charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px; }
         .range-btn { height:38px; padding:0 12px; border-radius:6px; border:1px solid #e2e5eb; background:#fff; font-size:13px; font-weight:500; cursor:pointer; color:#374151; }
@@ -174,7 +176,9 @@ export default function DashboardPage() {
           .filter-bar input[type="date"].input { appearance:none; -webkit-appearance:none; padding:0 10px; font-size:16px; min-height:44px; }
           .dashboard-peak-header { flex-wrap:wrap; }
           .dashboard-peak-heading { flex-basis:100%; }
-          .dashboard-peak-periods button { min-height:36px; }
+          .dashboard-peak-periods select.input,
+          .dashboard-peak-periods button { height:44px; }
+          .dashboard-peak-periods select.input { font-size:16px; }
           .dashboard-peak-charts { grid-template-columns:minmax(0,1fr); gap:20px; }
           .dashboard-overview .db-card-header { flex-wrap:wrap; padding:12px 16px; }
           .dashboard-overview .db-card-sub { flex-basis:100%; margin-left:0; }
@@ -473,7 +477,7 @@ export default function DashboardPage() {
                     </select>
                     {[["week","1주"],["month","1개월"],["3month","3개월"]].map(([v, l]) => (
                       <button key={v} aria-pressed={attendPeriod === v} onClick={() => setAttendPeriod(v)}
-                        style={{ height: 28, padding: "0 10px", borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: "pointer",
+                        style={{ padding: "0 10px", borderRadius: 5, fontSize: 12, fontWeight: 600, cursor: "pointer",
                           border: attendPeriod === v ? "none" : "1px solid #e2e5eb",
                           background: attendPeriod === v ? "#0f2044" : "#f8f9fb",
                           color: attendPeriod === v ? "#fff" : "#374151" }}>
