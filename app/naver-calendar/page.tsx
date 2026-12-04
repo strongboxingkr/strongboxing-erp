@@ -652,7 +652,13 @@ export default function NaverCalendarPage() {
                 <button className="btn secondary" style={{ height: 36, fontSize: 13 }} onClick={() => setSelected(null)}>닫기</button>
                 <button className="btn" style={{ height: 36, fontSize: 13 }} onClick={async () => {
                   const json = await saveEvent();
-                  if (json.success) { setDirtyFields(false); setSelected(null); loadReservations(); }
+                  if (json.success) {
+                    setDirtyFields(false);
+                    setSelected(null);
+                    loadReservations();
+                    if (json.director_talk === "failed") alert("예약 정보는 저장됐지만 관장 알림톡 요청에 실패했습니다.");
+                    if (json.director_talk === "skipped") alert("예약 정보는 저장됐습니다. 관장 알림톡 설정과 지점 수신 번호를 확인해주세요.");
+                  }
                   else alert(json.message || "저장 실패");
                 }}>저장</button>
               </div>
