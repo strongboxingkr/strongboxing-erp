@@ -900,6 +900,14 @@ export default function MemberDetailPage() {
               <span style={{ fontSize: 13, color: "#6b7280" }}>{data.member.branch_name}</span>
               <span style={{ fontSize: 13, color: "#6b7280" }}>{data.member.phone}</span>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginLeft: "auto" }}>
+                {data.member.status !== "REST" && (
+                  <button className="btn secondary" style={{ fontSize: 12, padding: "4px 12px", height: 30, color: "#d97706", border: "1px solid #fde68a" }}
+                    onClick={() => {
+                      const today = new Date().toISOString().slice(0, 10);
+                      setHoldForm({ hold_start: today, hold_end: today, reason: "" });
+                      setShowHoldModal(true);
+                    }}>정지(휴회)</button>
+                )}
                 {data.member.status === "REST" && data.canReleaseHold && (
                   <button className="btn secondary" style={{ fontSize: 12, padding: "4px 12px", height: 30 }}
                     disabled={holdReleasing}
@@ -1071,12 +1079,6 @@ export default function MemberDetailPage() {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "14px 18px", borderBottom: "1px solid #e5e7eb" }}>
                 <span style={{ fontWeight: 700, fontSize: 15 }}>결제내역</span>
                 <div style={{ display: "flex", gap: 6 }}>
-                  {data?.member?.status !== "REST" && (
-                    <button className="btn secondary" style={{ fontSize: 13, padding: "5px 14px", borderRadius: 6, color: "#d97706", border: "1px solid #fde68a" }}
-                      onClick={() => { const today = new Date().toISOString().slice(0,10); setHoldForm({ hold_start: today, hold_end: today, reason: "" }); setShowHoldModal(true); }}>
-                      정지(휴회)
-                    </button>
-                  )}
                   <button className="btn" style={{ fontSize: 13, padding: "5px 14px", borderRadius: 6 }} onClick={() => { setAddPayForm({ product_name: "", final_amount: "", payment_method: "CARD", payment_date: new Date().toISOString().slice(0,10), memo: "" }); setAddPayModal(true); }}>+ 기타 결제</button>
                 </div>
               </div>
