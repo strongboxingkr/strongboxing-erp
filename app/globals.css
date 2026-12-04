@@ -666,6 +666,7 @@ tr:hover td {
 
   .main {
     padding: 16px;
+    min-width: 0;
   }
 
   .topbar {
@@ -677,6 +678,15 @@ tr:hover td {
 
   .title {
     font-size: 20px;
+  }
+
+  .topbar .title,
+  .topbar .badge {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: keep-all;
   }
 
   .grid,
@@ -696,6 +706,14 @@ tr:hover td {
   .input,
   .btn {
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .btn {
+    line-height: 1.35;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
 
   .erp-member-pagination { flex-wrap: nowrap !important; justify-content: flex-start !important; overflow-x: auto; max-width: 100%; }

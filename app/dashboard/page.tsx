@@ -176,17 +176,25 @@ export default function DashboardPage() {
           .kpi-main-num { font-size:clamp(23px, 7vw, 34px); }
         }
         @media(max-width:640px) {
+          .db-card-header { flex-wrap:wrap; padding:12px 16px; }
+          .db-card-title, .db-card-sub { line-height:1.45; word-break:keep-all; overflow-wrap:anywhere; }
+          .db-card-title { font-size:14px; }
+          .db-card-sub { font-size:12px; color:#475569; margin-left:0; }
+          .kpi-row .kpi-main-label, .kpi-row .kpi-side-label,
+          .kpi-row .kpi-main-period, .kpi-row .kpi-side-sub {
+            font-size:12px; line-height:1.45; color:#475569; word-break:keep-all;
+          }
+          .filter-bar > select.input { max-width:100%; min-height:44px; font-size:16px; }
           .dashboard-date-range { flex:1 1 100%; grid-template-columns:minmax(0,1fr); }
           .dashboard-date-separator { display:none; }
           .dashboard-date-label { display:block; font-size:12px; margin-bottom:4px; }
           .filter-bar input[type="date"].input { appearance:none; -webkit-appearance:none; padding:0 10px; font-size:16px; min-height:44px; }
-          .dashboard-peak-header { flex-wrap:wrap; }
-          .dashboard-peak-heading { flex-basis:100%; }
+          .dashboard-peak-heading { flex-basis:100%; min-width:0; }
+          .dashboard-peak-periods { width:100%; }
           .dashboard-peak-periods select.input,
           .dashboard-peak-periods button { height:44px; }
           .dashboard-peak-periods select.input { font-size:16px; }
           .dashboard-peak-charts { grid-template-columns:minmax(0,1fr); gap:20px; }
-          .dashboard-overview .db-card-header { flex-wrap:wrap; padding:12px 16px; }
           .dashboard-overview .db-card-sub { flex-basis:100%; margin-left:0; }
         }
         .growth-badge { display:inline-flex; align-items:center; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; margin-top:6px; }
@@ -201,6 +209,10 @@ export default function DashboardPage() {
         .branch-table td:first-child { text-align:left; }
         .branch-table tr:last-child td { border-bottom:none; }
         .branch-table tr:hover td { background:#f8f9fb; }
+        @media(max-width:640px) {
+          .branch-table th, .branch-table td { padding-inline:10px; }
+          .branch-table th { font-size:12px; color:#475569; }
+        }
         .rank-badge { display:inline-flex; width:20px; height:20px; align-items:center; justify-content:center; border-radius:4px; font-size:10px; font-weight:800; margin-right:7px; }
         .rank-1 { background:#0f2044; color:#fff; }
         .rank-other { background:#f3f4f6; color:#6b7280; }
