@@ -169,8 +169,10 @@ export default function AttendancePage() {
                 </tr>
               </thead>
               <tbody>
-                {successRows.map((r, i) => (
-                  <tr key={r.attendance_id} style={{ borderTop: i > 0 ? "1px solid #f1f3f5" : "none" }}>
+                {successRows.map((r, i) => {
+                  const expiredEntry = String(r.memo ?? "").split("\n")[0] === "만료 회원 입장";
+                  return (
+                  <tr key={r.attendance_id} style={{ borderTop: i > 0 ? "1px solid #f1f3f5" : "none", background: expiredEntry ? "#fef2f2" : undefined }}>
                     <td style={{ padding: "9px 14px", color: "#374151", fontVariantNumeric: "tabular-nums" }}>
                       {r.checkin_time ? new Date(r.checkin_time).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) : "-"}
                     </td>
@@ -182,13 +184,14 @@ export default function AttendancePage() {
                     )}
                     <td style={{ padding: "9px 14px", color: "#374151" }}>{r.product_name || "-"}</td>
                     <td style={{ padding: "9px 14px" }}>
-                      <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 999, fontWeight: 600, background: "#dcfce7", color: "#16a34a" }}>입장</span>
+                      <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 999, fontWeight: 600, background: expiredEntry ? "#fee2e2" : "#dcfce7", color: expiredEntry ? "#b91c1c" : "#16a34a" }}>{expiredEntry ? "입장(만료)" : "입장"}</span>
                     </td>
                     <td style={{ padding: "9px 14px", color: r.end_date && r.end_date < today ? "#ef4444" : "#374151" }}>
                       {r.end_date ? r.end_date.slice(0, 10) : "-"}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
             </div>

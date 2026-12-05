@@ -1,7 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/auth";
 import { canManageBranch } from "@/lib/erp-session";
-import { computeReleaseEnd, kstToday, withMemberChange } from "@/lib/membership-ops";
+import { computeReleaseEnd, kstToday, shiftOverlappingRenewals, withMemberChange } from "@/lib/membership-ops";
 
 export async function POST(req: Request) {
   try {
@@ -62,6 +62,7 @@ export async function POST(req: Request) {
           `UPDATE members SET status = 'ACTIVE'${holdRecord && newEnd ? ", end_date = ?" : ""} WHERE member_id = ?`,
           holdRecord && newEnd ? [newEnd, member_id] : [member_id]
         );
+        if (holdRecord && newEnd) await shiftOverlappingRenewals(conn, member_id, newEnd);
 
         await conn.query(
           `INSERT INTO member_histories (member_id, member_name, action_type, action_memo, old_value, new_value, created_by)

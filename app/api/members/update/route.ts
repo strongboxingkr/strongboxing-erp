@@ -153,10 +153,17 @@ export async function POST(req: Request) {
         if (finalLockerNo) {
           const parsedNew = parseLocker(finalLockerNo);
           const finalLockerNoInt = parsedNew.no;
+          const [zoneRows]: any = await conn.query(
+            `SELECT locker_zone FROM lockers WHERE branch_name=? AND locker_no=?
+             ORDER BY CASE WHEN member_id=? THEN 0 WHEN locker_zone='A' THEN 1 ELSE 2 END, locker_zone
+             LIMIT 1 FOR UPDATE`,
+            [finalBranch, finalLockerNoInt, member_id]
+          );
+          const lockerZone = parsedNew.zone || zoneRows[0]?.locker_zone || "A";
           // 중복 배정 방지: 대상 락커가 다른 회원에게 배정돼 있으면 거부
           const [occupied]: any = await conn.query(
-            `SELECT member_id FROM lockers WHERE branch_name=? AND locker_no=? AND member_id IS NOT NULL AND member_id != ? FOR UPDATE`,
-            [finalBranch, finalLockerNoInt, member_id]
+            `SELECT member_id FROM lockers WHERE branch_name=? AND locker_zone=? AND locker_no=? AND member_id IS NOT NULL AND member_id != ? FOR UPDATE`,
+            [finalBranch, lockerZone, finalLockerNoInt, member_id]
           );
           if (occupied.length > 0) {
             throw new Error("LOCKER_OCCUPIED");
@@ -165,26 +172,15 @@ export async function POST(req: Request) {
           // 불일치(다른 회원 배정) 상태면 건드리지 않음
           if (oldMember.locker_no && oldMember.locker_no !== finalLockerNo) {
             const oldParsed = parseLocker(oldMember.locker_no);
-            const [prevLock]: any = await conn.query(
-              `SELECT member_id FROM lockers WHERE branch_name=? AND locker_no=? FOR UPDATE`,
-              [finalBranch, oldParsed.no]
+            await conn.query(
+              `UPDATE lockers SET member_id=NULL,member_name=NULL,gender=NULL,start_date=NULL,end_date=NULL
+               WHERE branch_name=? AND locker_no=? AND member_id=?
+                 AND (? IS NULL OR locker_zone=?)
+                 AND NOT (branch_name=? AND locker_zone=? AND locker_no=?)`,
+              [oldMember.branch_name, oldParsed.no, member_id, oldParsed.zone, oldParsed.zone, finalBranch, lockerZone, finalLockerNoInt]
             );
-            if (prevLock.length > 0 && String(prevLock[0].member_id) === String(member_id)) {
-              await conn.query(
-                `UPDATE lockers SET member_id=NULL,member_name=NULL,gender=NULL,start_date=NULL,end_date=NULL
-                 WHERE branch_name=? AND locker_no=? AND member_id=?`,
-                [finalBranch, oldParsed.no, member_id]
-              );
-            }
           }
-          // 새 락커 배정: 'B-52' 형식 파싱 후 zone/no 분리
-          const parsed = parseLocker(finalLockerNo);
-          const lockerNoInt = parsed.no;
-          const [zoneRows]: any = await conn.query(
-            `SELECT locker_zone FROM lockers WHERE branch_name=? AND locker_no=? LIMIT 1`,
-            [finalBranch, lockerNoInt]
-          );
-          const lockerZone = parsed.zone || (zoneRows.length > 0 ? zoneRows[0].locker_zone : "A");
+          const lockerNoInt = finalLockerNoInt;
 
           const finalPhone = String(phone || oldMember.phone || "").replace(/[^0-9]/g, "") || null;
           const finalMemberNo = member_no || oldMember.member_no || null;
@@ -192,8 +188,9 @@ export async function POST(req: Request) {
             await conn.query(
               `INSERT INTO lockers (branch_name,locker_zone,locker_no,member_id,member_name,gender,start_date,end_date,phone,member_no)
                VALUES (?,?,?,?,?,?,?,?,?,?)
-               ON DUPLICATE KEY UPDATE member_id=VALUES(member_id),member_name=VALUES(member_name),
-                 gender=VALUES(gender),start_date=VALUES(start_date),end_date=VALUES(end_date),
+               ON DUPLICATE KEY UPDATE start_date=IF(member_id=VALUES(member_id),start_date,VALUES(start_date)),
+                 member_id=VALUES(member_id),member_name=VALUES(member_name),
+                 gender=VALUES(gender),end_date=VALUES(end_date),
                  phone=VALUES(phone),member_no=VALUES(member_no)`,
               [finalBranch, lockerZone, lockerNoInt, member_id, finalName, finalGender, finalStartDate, locker_end_date || null, finalPhone, finalMemberNo]
             );
@@ -201,8 +198,9 @@ export async function POST(req: Request) {
             await conn.query(
               `INSERT INTO lockers (branch_name,locker_zone,locker_no,member_id,member_name,gender,start_date,end_date,phone,member_no)
                VALUES (?,?,?,?,?,?,?,NULL,?,?)
-               ON DUPLICATE KEY UPDATE member_id=VALUES(member_id),member_name=VALUES(member_name),
-                 gender=VALUES(gender),start_date=VALUES(start_date),
+               ON DUPLICATE KEY UPDATE start_date=IF(member_id=VALUES(member_id),start_date,VALUES(start_date)),
+                 member_id=VALUES(member_id),member_name=VALUES(member_name),
+                 gender=VALUES(gender),
                  phone=VALUES(phone),member_no=VALUES(member_no)`,
               [finalBranch, lockerZone, lockerNoInt, member_id, finalName, finalGender, finalStartDate, finalPhone, finalMemberNo]
             );

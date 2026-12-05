@@ -24,6 +24,13 @@ export async function POST(req: Request) {
     const conn = await (pool as any).getConnection();
     try {
       await conn.beginTransaction();
+      if (member_id) {
+        const [members]: any = await conn.query("SELECT branch_name FROM members WHERE member_id = ? FOR UPDATE", [member_id]);
+        if (members[0]?.branch_name !== branch_name) {
+          await conn.rollback();
+          return NextResponse.json({ success: false, message: "해당 지점의 회원만 배정할 수 있습니다." }, { status: 403 });
+        }
+      }
 
       // 중복 배정 방지: 대상 라커가 다른 회원에게 배정돼 있으면 거부
       const [occupied]: any = await conn.query(
@@ -50,7 +57,7 @@ export async function POST(req: Request) {
       );
 
       if (member_id) {
-        await conn.query(`UPDATE members SET locker_no = ? WHERE member_id = ?`, [locker_no, member_id]);
+        await conn.query(`UPDATE members SET locker_no = ?, has_locker = 1 WHERE member_id = ?`, [locker_no, member_id]);
 
         await conn.query(
           `INSERT INTO member_histories (member_id, member_name, action_type, action_memo, old_value, new_value, created_by)

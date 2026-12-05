@@ -21,7 +21,7 @@ function addMonths(dateString: string, months: number) {
   return date.toISOString().slice(0, 10);
 }
 
-const today = new Date().toISOString().slice(0, 10);
+const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
 const pageSize = 13;
 
 const miniBtnStyle = {
@@ -94,14 +94,15 @@ export default function MembersPage() {
       const lockersJson = await lockersRes.json();
       const zonesJson = await zonesRes.json();
       const occupied = new Set(
-        (lockersJson.rows || []).filter((r: any) => r.member_id).map((r: any) => Number(r.locker_no))
+        (lockersJson.rows || []).filter((r: any) => r.member_id).map((r: any) => `${r.locker_zone || "*"}:${Number(r.locker_no)}`)
       );
       const zones: any[] = zonesJson.rows || [];
-      const multiZone = zones.length > 1;
       const empty: { locker_zone: string | null; locker_no: number }[] = [];
       for (const zone of zones) {
         for (let no = Number(zone.start_no); no <= Number(zone.end_no); no++) {
-          if (!occupied.has(no)) empty.push({ locker_zone: multiZone ? zone.zone_name : null, locker_no: no });
+          if (!occupied.has(`*:${no}`) && !occupied.has(`${zone.zone_name || "A"}:${no}`)) {
+            empty.push({ locker_zone: zone.zone_name || "A", locker_no: no });
+          }
         }
       }
       setAvailableLockers(empty);
@@ -115,6 +116,8 @@ export default function MembersPage() {
   // 결제 호출용 idempotency key (등록/재등록 모달 오픈 시 갱신, 성공 시 갱신, 오류 재시도는 재사용)
   const [memberPayKey, setMemberPayKey] = useState(() => crypto.randomUUID());
   const [reregPayKey, setReregPayKey] = useState(() => crypto.randomUUID());
+  const reregSavingRef = useRef(false);
+  const [reregSaving, setReregSaving] = useState(false);
 
   const [showHoldForm, setShowHoldForm] = useState(false);
   const [holdMember, setHoldMember] = useState<any>(null);
@@ -147,6 +150,9 @@ export default function MembersPage() {
     payment_method: string; amount: string; discount_amount: string;
     final_amount: string; memo: string;
     extend_locker?: boolean; locker_end_date?: string;
+    renewal_uniform?: boolean;
+    total_count?: string;
+    new_locker?: { locker_no: string; locker_zone: string; end_date: string };
     use_date?: string; end_date?: string;
   }>({
     product_name: "",
@@ -318,7 +324,7 @@ export default function MembersPage() {
       checkout_sms_enabled: m.checkout_sms_enabled || 0,
       has_uniform: m.has_uniform || 0,
       has_locker: m.has_locker || 0,
-      locker_end_date: m.locker_end_date?.slice(0, 10) || m.end_date?.slice(0, 10) || "",
+      locker_end_date: m.locker_end_date?.slice(0, 10) || "",
       // 최근 결제 채우기
       payment_amount: latestPayment ? String(latestPayment.final_amount) : "",
       payment_method_new: latestPayment?.payment_method || "CARD",
@@ -354,7 +360,7 @@ export default function MembersPage() {
     const isCount = !isDaily && weeklyLimit !== null;
     const passType = isDaily ? "DAILY" : isCount ? "COUNT" : "PERIOD";
     const remaining = isCount ? (weeklyLimit! * months * 4) : 0;
-    const endDate = isDaily ? startDate : addMonths(startDate, months);
+    const endDate = isDaily || !startDate ? startDate : addMonths(startDate, months);
     return { passType, remaining, endDate };
   };
 
@@ -369,7 +375,7 @@ export default function MembersPage() {
       weekly_limit: weeklyLimit,
       remaining_count: remaining,
       end_date: endDate,
-      locker_end_date: endDate,
+      locker_end_date: isEdit ? (form as any).locker_end_date : endDate,
     } as any);
   };
 
@@ -382,14 +388,17 @@ export default function MembersPage() {
       pass_type: passType,
       remaining_count: remaining,
       end_date: endDate,
-      locker_end_date: endDate,
+      locker_end_date: isEdit ? (form as any).locker_end_date : endDate,
     } as any);
   };
 
   const saveMember = async () => {
+    const original = isEdit ? members.find(m => m.member_id === form.member_id) : null;
+    const originalLockerEnd = original?.locker_end_date?.slice(0, 10) || "";
     const targetForm = {
       ...form,
       branch_name: isAdminOrOwner ? form.branch_name : user?.branch_name,
+      ...(isEdit && original && (form as any).locker_end_date === originalLockerEnd ? { locker_end_date: undefined } : {}),
     };
 
     // end_date가 오늘 이후인데 EXPIRED면 자동으로 ACTIVE로 보정
@@ -404,6 +413,11 @@ export default function MembersPage() {
 
     if (!targetForm.product_name) {
       alert("프로그램을 선택해주세요.");
+      return;
+    }
+
+    if (!targetForm.start_date || !targetForm.end_date || targetForm.end_date < targetForm.start_date) {
+      alert("운동 시작일과 만료일을 확인해주세요.");
       return;
     }
 
@@ -525,6 +539,8 @@ export default function MembersPage() {
   };
 
   const openExtend = (m: any) => {
+    setShowLockerPicker(false);
+    setAvailableLockers([]);
     setExtendMember(m);
     const autoStart = nextRenewalStart(m.end_date, today);
     setReregForm({
@@ -549,9 +565,11 @@ export default function MembersPage() {
   };
 
   const saveRereg = async () => {
-    if (!extendMember) return;
+    if (!extendMember || reregSavingRef.current) return;
     if (!reregForm.product_name) { alert("상품을 선택해주세요"); return; }
     if (!reregForm.final_amount) { alert("결제금액을 입력해주세요"); return; }
+    const newLocker = reregForm.new_locker;
+    if (newLocker && !/^\d+$/.test(newLocker.locker_no.trim())) { alert("배정할 락커 번호를 입력해주세요."); return; }
 
     const startDate = (reregForm as any).start_date || reregForm.payment_date;
     const useDate = (reregForm as any).use_date || null;
@@ -569,6 +587,9 @@ export default function MembersPage() {
       product_name: reregForm.product_name,
       weekly_limit: reregForm.weekly_limit,
       schedule_renewal: true,
+      renewal_uniform: reregForm.renewal_uniform,
+      renewal_total_count: reregForm.total_count ? Number(reregForm.total_count) : undefined,
+      new_locker: newLocker,
       amount: Number(reregForm.amount) || Number(reregForm.final_amount),
       discount_amount: Number(reregForm.discount_amount) || 0,
       final_amount: Number(reregForm.final_amount),
@@ -577,16 +598,27 @@ export default function MembersPage() {
     };
     if (useDate) payload.use_date = useDate;
     // 라커 기간 연장: payments/add와 같은 트랜잭션에서 처리 (별도 API 호출 불필요)
-    if ((reregForm as any).extend_locker && endDate && extendMember.locker_no) {
+    if (reregForm.extend_locker && !isDaily && extendMember.locker_no) {
       payload.extend_locker = true;
       payload.locker_end_date = (reregForm as any).locker_end_date || endDate;
     }
-    const res = await apiFetch("/api/payments/add", {
-      method: "POST",
-      body: JSON.stringify({ ...payload, idempotency_key: reregPayKey }),
-    });
-
-    const data = await res.json();
+    reregSavingRef.current = true;
+    setReregSaving(true);
+    let data;
+    try {
+      const res = await apiFetch("/api/payments/add", {
+        method: "POST",
+        body: JSON.stringify({ ...payload, idempotency_key: reregPayKey }),
+      });
+      if (res.status >= 500) throw new Error("Renewal result unknown");
+      data = await res.json();
+    } catch {
+      alert("저장 결과를 확인하지 못했습니다. 같은 내용으로 다시 저장하면 기존 결제부터 확인합니다.");
+      return;
+    } finally {
+      reregSavingRef.current = false;
+      setReregSaving(false);
+    }
 
     if (data.success) {
       alert(data.scheduled ? data.message : "재등록 완료!");
@@ -1103,6 +1135,10 @@ ${
                     <input type="date" value={form.birth_date} onChange={(e) => setForm({ ...form, birth_date: e.target.value })} />
                   </div>
                   <div className="em-field">
+                    <label className="em-label" htmlFor="member-join-date">가입일</label>
+                    <input id="member-join-date" type="date" value={form.join_date} onChange={(e) => setForm({ ...form, join_date: e.target.value })} />
+                  </div>
+                  <div className="em-field">
                     <label className="em-label">라커번호</label>
                     <input placeholder="미지정" value={form.locker_no} onChange={(e) => setForm({ ...form, locker_no: e.target.value })} />
                   </div>
@@ -1136,22 +1172,31 @@ ${
                   </div>
                   )}
                   <div className="em-field">
-                    <label className="em-label">시작일</label>
+                    <label className="em-label">운동 시작일</label>
                     <input type="date" value={form.start_date} onChange={(e) => {
                       const newStart = e.target.value;
-                      if (isEdit && form.start_date && form.end_date) {
-                        const diffMs = new Date(form.end_date).getTime() - new Date(form.start_date).getTime();
-                        const newEndDate = new Date(new Date(newStart).getTime() + diffMs).toISOString().slice(0, 10);
-                        setForm({ ...form, start_date: newStart, end_date: newEndDate, locker_end_date: (form as any).locker_end_date ? newEndDate : (form as any).locker_end_date } as any);
+                      if (!newStart) {
+                        setForm({ ...form, start_date: "" });
+                        return;
+                      }
+                      const previousStart = form.start_date || members.find(m => m.member_id === form.member_id)?.start_date?.slice(0, 10);
+                      if (isEdit && previousStart && form.end_date) {
+                        const moveBy = Date.parse(newStart) - Date.parse(previousStart);
+                        const newEndDate = new Date(Date.parse(form.end_date) + moveBy).toISOString().slice(0, 10);
+                        const lockerEnd = (form as any).locker_end_date;
+                        const newLockerEnd = lockerEnd && form.locker_no
+                          ? new Date(Date.parse(lockerEnd) + moveBy).toISOString().slice(0, 10)
+                          : lockerEnd;
+                        setForm({ ...form, start_date: newStart, end_date: newEndDate, locker_end_date: newLockerEnd } as any);
                       } else {
                         const { endDate: newEndDate } = calcFromProductAndLimit(form.product_name, (form as any).weekly_limit ?? null, newStart);
-                        setForm({ ...form, start_date: newStart, end_date: newEndDate, locker_end_date: newEndDate } as any);
+                        setForm({ ...form, start_date: newStart, end_date: newEndDate, locker_end_date: isEdit ? (form as any).locker_end_date : newEndDate } as any);
                       }
                     }} />
                   </div>
                   <div className="em-field">
                     <label className="em-label">만료일</label>
-                    <input type="date" value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value, locker_end_date: e.target.value } as any)} />
+                    <input type="date" value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value, locker_end_date: isEdit ? (form as any).locker_end_date : e.target.value } as any)} />
                   </div>
                   <div className="em-field">
                     <label className="em-label">잔여횟수</label>
@@ -1236,7 +1281,7 @@ ${
                     <div>
                       <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 4 }}>락커 만료일</div>
                       <input type="date" className="input" style={{ width: 150 }}
-                        value={(form as any).locker_end_date || form.end_date}
+                        value={(form as any).locker_end_date || (isEdit ? "" : form.end_date)}
                         onChange={(e) => setForm({ ...form, locker_end_date: e.target.value } as any)} />
                     </div>
                   </div>
@@ -1326,7 +1371,7 @@ ${
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>
                   <div style={{ fontSize: 12, fontWeight: 600, color: "#6b7280", marginBottom: 4 }}>프로그램 <span style={{ color: "#dc2626" }}>*</span></div>
-                  <select className="input" style={{ height: "auto", minHeight: 38, padding: "8px 10px", lineHeight: "1.4", fontSize: 14 }} value={reregForm.product_name} onChange={(e) => setReregForm({ ...reregForm, product_name: e.target.value })}>
+                  <select className="input" style={{ height: "auto", minHeight: 38, padding: "8px 10px", lineHeight: "1.4", fontSize: 14 }} value={reregForm.product_name} onChange={(e) => setReregForm({ ...reregForm, product_name: e.target.value, total_count: "" })}>
                     <option value="">선택</option>
                     {products.filter((p: any) => p.option_value === "PERIOD").map((p: any) => (
                       <option key={p.option_name} value={p.option_name}>{p.option_name}</option>
@@ -1344,6 +1389,15 @@ ${
                 </div>
               </div>
 
+              {reregForm.product_name && products.find(p => p.option_name === reregForm.product_name)?.option_value !== "DAILY" && (
+                <label style={{ display: "grid", gap: 6, fontSize: 13 }}>
+                  총 이용횟수
+                  <input className="input" type="number" min="1" step="1" value={reregForm.total_count ?? ""}
+                    placeholder="비워두면 상품 설정 적용"
+                    onChange={e => setReregForm({ ...reregForm, total_count: e.target.value })} />
+                  <span style={{ color: "#475569" }}>직접 입력하면 해당 기간에 입력한 횟수만큼 이용할 수 있어요.</span>
+                </label>
+              )}
               {/* 시작일 / 결제일 */}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 {(() => {
@@ -1363,7 +1417,7 @@ ${
                       <input className="input" type="date" style={{ height: 38, fontSize: 14 }}
                         value={(reregForm as any).start_date || reregForm.payment_date}
                         onChange={(e) => setReregForm({ ...reregForm, start_date: e.target.value } as any)} />
-                      <div style={{ fontSize: 11, color: "#6b7280", marginTop: 3 }}>만료일 이후 날짜 선택 시 이어붙이기됩니다.</div>
+                      <div style={{ fontSize: 11, color: "#6b7280", marginTop: 3 }}>기존 회원권과 겹치면 가능한 시작일을 안내합니다.</div>
                     </div>
                   );
                 })()}
@@ -1404,7 +1458,53 @@ ${
                   onChange={(e) => setReregForm({ ...reregForm, memo: e.target.value })} />
               </div>
 
+              <label style={{ display: "grid", gap: 6, marginBottom: 12 }}>
+                운동복 대여
+                <select className="input" value={reregForm.renewal_uniform === undefined ? "" : String(reregForm.renewal_uniform)}
+                  onChange={e => setReregForm({ ...reregForm, renewal_uniform: e.target.value === "" ? undefined : e.target.value === "true" })}>
+                  <option value="">현재 설정 유지</option>
+                  <option value="true">대여 사용</option>
+                  <option value="false">대여 안 함</option>
+                </select>
+              </label>
               {/* 락커 연장 (있을 때만) */}
+              {!extendMember.locker_no && (
+                <div style={{ display: "grid", gap: 8 }}>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <input type="checkbox" checked={!!reregForm.new_locker} onChange={e => {
+                      setShowLockerPicker(false);
+                      setReregForm({ ...reregForm, new_locker: e.target.checked ? { locker_no: "", locker_zone: "", end_date: "" } : undefined });
+                    }} />
+                    새 락커 함께 배정
+                  </label>
+                  {reregForm.new_locker && (
+                    <>
+                      <label>락커 번호
+                        <input className="input" inputMode="numeric" value={reregForm.new_locker.locker_no}
+                          onChange={e => setReregForm({ ...reregForm, new_locker: { ...reregForm.new_locker!, locker_no: e.target.value, locker_zone: "" } })} />
+                      </label>
+                      <button className="btn secondary" type="button" onClick={() => loadAvailableLockers(extendMember.branch_name)}>빈 락커 보기</button>
+                      {showLockerPicker && (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, maxHeight: 160, overflowY: "auto" }}>
+                          {availableLockers.length === 0 && <span>빈 락커 없음</span>}
+                          {availableLockers.map(locker => (
+                            <button key={`${locker.locker_zone}-${locker.locker_no}`} className="btn secondary" type="button"
+                              onClick={() => {
+                                setReregForm({ ...reregForm, new_locker: { ...reregForm.new_locker!, locker_no: String(locker.locker_no), locker_zone: locker.locker_zone } });
+                                setShowLockerPicker(false);
+                              }}>{locker.locker_zone}-{locker.locker_no}</button>
+                          ))}
+                        </div>
+                      )}
+                      {reregForm.new_locker.locker_zone && <span>선택한 구역 {reregForm.new_locker.locker_zone}</span>}
+                      <label>락커 종료일 <span style={{ color: "#6b7280" }}>(선택하지 않으면 회원권 만료일)</span>
+                        <input type="date" className="input" value={reregForm.new_locker.end_date}
+                          onChange={e => setReregForm({ ...reregForm, new_locker: { ...reregForm.new_locker!, end_date: e.target.value } })} />
+                      </label>
+                    </>
+                  )}
+                </div>
+              )}
               {extendMember.locker_no && (
                 <div style={{ padding: "12px 14px", background: "#f8fafc", borderRadius: 8, border: "1px solid #e5e7eb" }}>
                   <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 6 }}>
@@ -1444,8 +1544,8 @@ ${
 
             {/* 푸터 버튼 */}
             <div style={{ padding: "12px 20px", borderTop: "1px solid #e5e7eb", display: "flex", justifyContent: "flex-end", gap: 8, flexShrink: 0 }}>
-              <button className="btn secondary" style={{ height: 38, fontSize: 14, padding: "0 18px" }} onClick={() => setShowExtendForm(false)}>취소</button>
-              <button className="btn" style={{ height: 38, fontSize: 14, padding: "0 18px" }} onClick={saveRereg}>재등록 저장</button>
+              <button className="btn secondary" disabled={reregSaving} style={{ height: 38, fontSize: 14, padding: "0 18px" }} onClick={() => setShowExtendForm(false)}>취소</button>
+              <button className="btn" disabled={reregSaving} style={{ height: 38, fontSize: 14, padding: "0 18px" }} onClick={saveRereg}>{reregSaving ? "처리 중..." : "재등록 저장"}</button>
             </div>
 
           </div>

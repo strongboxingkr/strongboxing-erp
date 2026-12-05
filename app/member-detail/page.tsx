@@ -537,7 +537,8 @@ export default function MemberDetailPage() {
     .map(value => String(value ?? "").slice(0, 10)).sort().at(-1);
   const renewalStart = nextRenewalStart(latestEnd, todayKst);
   const requestedStart = reregForm.start_date || reregForm.payment_date;
-  const previewStart = latestEnd && latestEnd >= todayKst && requestedStart < renewalStart ? renewalStart : requestedStart;
+  const renewalOverlap = !!latestEnd && latestEnd >= todayKst && requestedStart < renewalStart;
+  const previewStart = requestedStart;
   const renewalMonths = Number(products.find(p => p.option_name === reregForm.product_name && p.option_value === "PERIOD")?.duration_months ?? 0);
   const previewEnd = previewStart && renewalMonths > 0 ? addMonths(previewStart, renewalMonths) : "";
   const [showHoldModal, setShowHoldModal] = useState(false);
@@ -548,6 +549,8 @@ export default function MemberDetailPage() {
   const [holdSaving, setHoldSaving] = useState(false);
   const [holdReleasing, setHoldReleasing] = useState(false);
   const [reregSaving, setReregSaving] = useState(false);
+  const reregPayKey = useRef("");
+  const uncertainReregRequest = useRef("");
   const [memberLockers, setMemberLockers] = useState<any[]>([]);
   const [availableLockers, setAvailableLockers] = useState<{ locker_zone: string | null; locker_no: number }[]>([]);
   const [showLockerPicker, setShowLockerPicker] = useState<"edit" | "rereg" | null>(null);
@@ -739,14 +742,15 @@ export default function MemberDetailPage() {
     const lockersJson = await lockersRes.json();
     const zonesJson = await zonesRes.json();
     const occupied = new Set(
-      (lockersJson.rows || []).filter((r: any) => r.member_id).map((r: any) => Number(r.locker_no))
+      (lockersJson.rows || []).filter((r: any) => r.member_id).map((r: any) => `${r.locker_zone || "*"}:${Number(r.locker_no)}`)
     );
     const zones: any[] = zonesJson.rows || [];
-    const multiZone = zones.length > 1;
     const empty: { locker_zone: string | null; locker_no: number }[] = [];
     for (const zone of zones) {
       for (let no = Number(zone.start_no); no <= Number(zone.end_no); no++) {
-        if (!occupied.has(no)) empty.push({ locker_zone: multiZone ? zone.zone_name : null, locker_no: no });
+        if (!occupied.has(`*:${no}`) && !occupied.has(`${zone.zone_name || "A"}:${no}`)) {
+          empty.push({ locker_zone: zone.zone_name || "A", locker_no: no });
+        }
       }
     }
     setAvailableLockers(empty);
@@ -857,7 +861,7 @@ export default function MemberDetailPage() {
     }
   }, [memberId]);
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = todayKst;
 
   const getMemberStatus = (m: any) => {
     if (m.status === "REST") return { text: "휴회중", color: "#f59e0b" };
@@ -955,13 +959,18 @@ export default function MemberDetailPage() {
                 <button className="btn" style={{ fontSize: 12, padding: "4px 14px", height: 30, background: "#2563eb" }}
                   onClick={() => {
                     const m = data.member;
+                    if (uncertainReregRequest.current) {
+                      setShowReregModal(true);
+                      return;
+                    }
+                    reregPayKey.current = crypto.randomUUID();
                     setReregForm({ product_name: m.product_name || "", final_amount: "", amount: "", discount_amount: 0, payment_method: "CARD", payment_date: todayKst, start_date: renewalStart, memo: "", extend_locker: false, locker_end_date: "" });
                     setShowReregModal(true);
                   }}>재등록</button>
                 <button className="btn secondary" style={{ fontSize: 12, padding: "4px 12px", height: 30 }}
                   onClick={() => {
                     const m = data.member;
-                    setEditForm({ branch_name: m.branch_name || "", name: m.name || "", phone: m.phone || "", checkin_code: m.checkin_code || "", member_no: m.member_no || "", gender: m.gender || "", birth_date: m.birth_date?.slice(0,10) || "", locker_number: m.locker_no ? String(m.locker_no).replace(/^[^\d]*-/, "") : "", coach_name: m.staff_name || "", product_name: m.product_name || "", pass_type: m.pass_type || "PERIOD", weekly_limit: m.weekly_limit ?? (m.product_name?.match(/주(\d)회/)?.[1] != null ? Number(m.product_name!.match(/주(\d)회/)![1]) : null), start_date: m.start_date?.slice(0,10) || "", end_date: m.end_date?.slice(0,10) || "", remaining_count: m.remaining_count ?? 0, has_sms: m.checkin_sms_enabled ?? m.attendance_sms_enabled ?? 0, has_exit_sms: m.checkout_sms_enabled ?? 0, has_sportswear: m.has_uniform ?? 0, has_locker: m.has_locker ?? 0, locker_end_date: m.locker_end_date?.slice(0,10) || m.end_date?.slice(0,10) || "", notes: m.memo || "" });
+                    setEditForm({ branch_name: m.branch_name || "", name: m.name || "", phone: m.phone || "", checkin_code: m.checkin_code || "", member_no: m.member_no || "", gender: m.gender || "", birth_date: m.birth_date?.slice(0,10) || "", locker_number: m.locker_no ? String(m.locker_no).replace(/^(?:락카|락커)-/, "") : "", coach_name: m.staff_name || "", product_name: m.product_name || "", pass_type: m.pass_type || "PERIOD", weekly_limit: m.weekly_limit ?? (m.product_name?.match(/주(\d)회/)?.[1] != null ? Number(m.product_name!.match(/주(\d)회/)![1]) : null), start_date: m.start_date?.slice(0,10) || "", end_date: m.end_date?.slice(0,10) || "", remaining_count: m.remaining_count ?? 0, has_sms: m.checkin_sms_enabled ?? m.attendance_sms_enabled ?? 0, has_exit_sms: m.checkout_sms_enabled ?? 0, has_sportswear: m.has_uniform ?? 0, has_locker: m.has_locker ?? 0, locker_end_date: m.locker_end_date?.slice(0,10) || "", notes: m.memo || "" });
                     setShowEditModal(true);
                   }}>회원정보 수정</button>
               </div>
@@ -1543,20 +1552,20 @@ export default function MemberDetailPage() {
       {/* 재등록 모달 */}
       {showReregModal && data?.member && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
-          onClick={(e) => { if (e.target === e.currentTarget) setShowReregModal(false); }}>
+          onClick={(e) => { if (!reregSaving && e.target === e.currentTarget) setShowReregModal(false); }}>
           <div style={{ background: "#fff", borderRadius: 12, width: "100%", maxWidth: 600, maxHeight: "90vh", display: "flex", flexDirection: "column", boxShadow: "0 8px 40px rgba(0,0,0,.18)" }}>
             <div style={{ padding: "14px 20px", borderBottom: "1px solid #e5e7eb", display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
               <div>
                 <div style={{ fontSize: 15, fontWeight: 700 }}>회원권 재등록</div>
                 <div style={{ fontSize: 13, color: "#6b7280", marginTop: 2 }}>{data.member.name} · 현재: {membershipLabel(data.member.product_name, data.member.weekly_limit)} · 만료: {data.member.end_date?.slice(0,10) || "-"}</div>
               </div>
-              <button onClick={() => setShowReregModal(false)} style={{ background: "none", border: "none", fontSize: 20, color: "#9ca3af", cursor: "pointer" }}>✕</button>
+              <button disabled={reregSaving} onClick={() => setShowReregModal(false)} style={{ background: "none", border: "none", fontSize: 20, color: "#9ca3af", cursor: "pointer" }}>✕</button>
             </div>
             <div style={{ padding: "18px 20px", display: "flex", flexDirection: "column", gap: 14, overflowY: "auto", flex: 1 }}>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>
                   <div style={{ fontSize: 12, fontWeight: 600, color: "#6b7280", marginBottom: 4 }}>프로그램 <span style={{ color: "#dc2626" }}>*</span></div>
-                  <select className="input" value={reregForm.product_name} onChange={e => setReregForm({ ...reregForm, product_name: e.target.value })}>
+                  <select className="input" value={reregForm.product_name} onChange={e => setReregForm({ ...reregForm, product_name: e.target.value, total_count: "" })}>
                     <option value="">선택</option>
                     {products.filter((p: any) => p.option_value === "PERIOD").map((p: any) => <option key={p.option_id} value={p.option_name}>{p.option_name}</option>)}
                   </select>
@@ -1575,13 +1584,27 @@ export default function MemberDetailPage() {
                 <div>
                   <div style={{ fontSize: 12, fontWeight: 600, color: "#6b7280", marginBottom: 4 }}>시작일</div>
                   <input className="input" type="date" value={reregForm.start_date} onChange={e => setReregForm({ ...reregForm, start_date: e.target.value })} />
-                  <div style={{ fontSize: 11, color: "#6b7280", marginTop: 3 }}>이용 중이거나 시작 예정인 회원권이 있으면 그 기간 뒤에 이어집니다.</div>
+                  <div style={{ fontSize: 11, color: "#6b7280", marginTop: 3 }}>기존 회원권과 겹치면 가능한 시작일을 안내합니다.</div>
                 </div>
                 <div>
                   <div style={{ fontSize: 12, fontWeight: 600, color: "#6b7280", marginBottom: 4 }}>만료일</div>
                   <input className="input" type="date" value={previewEnd} readOnly aria-label="새 회원권 만료일 미리보기" />
                 </div>
               </div>
+              {reregForm.product_name && products.find(p => p.option_name === reregForm.product_name)?.option_value !== "DAILY" && (
+                <label style={{ display: "grid", gap: 6, fontSize: 13 }}>
+                  총 이용횟수
+                  <input className="input" type="number" min="1" step="1" value={reregForm.total_count ?? ""}
+                    placeholder="비워두면 상품 설정 적용"
+                    onChange={e => setReregForm({ ...reregForm, total_count: e.target.value })} />
+                  <span style={{ color: "#475569" }}>직접 입력하면 해당 기간에 입력한 횟수만큼 이용할 수 있어요.</span>
+                </label>
+              )}
+              {renewalOverlap && (
+                <div role="status" style={{ color: "#b91c1c", fontSize: 13 }}>
+                  기존 회원권과 기간이 겹칩니다. {renewalStart} 이후 날짜를 선택해주세요.
+                </div>
+              )}
               <div role="status" style={{ padding: "10px 12px", background: "#eff6ff", borderRadius: 8 }}>
                 <strong>새 회원권 이용기간</strong>{" "}
                 {previewStart && previewEnd ? `${previewStart} ~ ${previewEnd}` : "기간이 설정된 프로그램을 선택해 주세요."}
@@ -1613,6 +1636,15 @@ export default function MemberDetailPage() {
                 <div style={{ fontSize: 12, fontWeight: 600, color: "#6b7280", marginBottom: 4 }}>메모 <span style={{ fontWeight: 400, color: "#9ca3af" }}>(선택)</span></div>
                 <textarea className="input" placeholder="메모" rows={2} style={{ resize: "vertical" }} value={reregForm.memo} onChange={e => setReregForm({ ...reregForm, memo: e.target.value })} />
               </div>
+              <label style={{ display: "grid", gap: 6, marginTop: 12 }}>
+                운동복 대여
+                <select className="input" value={reregForm.renewal_uniform === undefined ? "" : String(reregForm.renewal_uniform)}
+                  onChange={e => setReregForm({ ...reregForm, renewal_uniform: e.target.value === "" ? undefined : e.target.value === "true" })}>
+                  <option value="">현재 설정 유지</option>
+                  <option value="true">대여 사용</option>
+                  <option value="false">대여 안 함</option>
+                </select>
+              </label>
               {/* 락커 섹션 */}
               <div style={{ borderTop: "1px solid #e5e7eb", paddingTop: 14 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: "#374151", marginBottom: 10 }}>락커 등록</div>
@@ -1687,11 +1719,11 @@ export default function MemberDetailPage() {
               </div>
             </div>
             <div style={{ padding: "12px 20px", borderTop: "1px solid #e5e7eb", display: "flex", justifyContent: "flex-end", gap: 8, flexShrink: 0 }}>
-              <button className="btn secondary" style={{ height: 38, fontSize: 14, padding: "0 18px" }} onClick={() => setShowReregModal(false)}>취소</button>
+              <button className="btn secondary" disabled={reregSaving} style={{ height: 38, fontSize: 14, padding: "0 18px" }} onClick={() => setShowReregModal(false)}>취소</button>
               <button className="btn" style={{ height: 38, fontSize: 14, padding: "0 18px" }} disabled={reregSaving} onClick={async () => {
                 if (!reregForm.product_name) { alert("상품을 선택해주세요"); return; }
                 if (!reregForm.final_amount) { alert("결제금액을 입력해주세요"); return; }
-                setReregSaving(true);
+                if (reregForm.new_locker && !String(reregForm.new_locker.locker_no).trim()) { alert("배정할 락커 번호를 입력해주세요."); return; }
                 const m = data.member;
                 const payload: any = {
                   member_id: m.member_id,
@@ -1702,6 +1734,10 @@ export default function MemberDetailPage() {
                   product_name: reregForm.product_name,
                   weekly_limit: reregForm.weekly_limit,
                   schedule_renewal: true,
+                  idempotency_key: reregPayKey.current,
+                  renewal_uniform: reregForm.renewal_uniform,
+                  renewal_total_count: reregForm.total_count ? Number(reregForm.total_count) : undefined,
+                  new_locker: reregForm.new_locker || undefined,
                   amount: Number(reregForm.final_amount),
                   discount_amount: 0,
                   final_amount: Number(reregForm.final_amount),
@@ -1710,25 +1746,27 @@ export default function MemberDetailPage() {
                 };
                 if (reregForm.extend_locker && m.locker_no) {
                   payload.extend_locker = true;
-                  payload.locker_end_date = reregForm.locker_end_date || reregForm.start_date || reregForm.payment_date;
+                  payload.locker_end_date = reregForm.locker_end_date || undefined;
                 }
-                const res = await apiFetch("/api/payments/add", { method: "POST", body: JSON.stringify(payload) });
-                const json = await res.json();
-                if (json.success && reregForm.new_locker?.locker_no) {
-                  await apiFetch("/api/lockers/assign", { method: "POST", body: JSON.stringify({
-                    branch_name: m.branch_name,
-                    locker_zone: reregForm.new_locker.locker_zone || "A",
-                    locker_no: reregForm.new_locker.locker_no,
-                    member_id: m.member_id,
-                    member_name: m.name,
-                    gender: m.gender,
-                    start_date: reregForm.new_locker.start_date || null,
-                    end_date: reregForm.new_locker.end_date || null,
-                  }) });
+                const body = JSON.stringify(payload);
+                const requestSignature = JSON.stringify([body, reregForm.new_locker ?? null]);
+                if (uncertainReregRequest.current && uncertainReregRequest.current !== requestSignature) {
+                  alert("이전 저장 결과를 확인 중입니다. 이전과 같은 내용으로 다시 저장하거나 결제내역을 먼저 확인해주세요.");
+                  return;
                 }
-                setReregSaving(false);
-                if (json.success) { alert((json.scheduled ? json.message : "재등록 완료!") + (reregForm.new_locker?.locker_no ? " (락커 배정 포함)" : "")); setShowReregModal(false); location.reload(); }
-                else alert(json.message || "재등록 실패");
+                setReregSaving(true);
+                try {
+                  const res = await apiFetch("/api/payments/add", { method: "POST", body });
+                  if (res.status >= 500) throw new Error("Renewal result unknown");
+                  const json = await res.json();
+                  if (json.success) { alert((json.scheduled ? json.message : "재등록 완료!")); setShowReregModal(false); location.reload(); }
+                  else alert(json.message || "재등록 실패");
+                } catch {
+                  uncertainReregRequest.current = requestSignature;
+                  alert("저장 결과를 확인하지 못했습니다. 입력 내용을 그대로 두고 다시 저장하면 기존 결제부터 확인합니다.");
+                } finally {
+                  setReregSaving(false);
+                }
               }}>{reregSaving ? "처리 중..." : "재등록 저장"}</button>
             </div>
           </div>
@@ -1852,6 +1890,10 @@ export default function MemberDetailPage() {
                     <input type="date" value={editForm.birth_date} onChange={e => setEditForm({...editForm, birth_date: e.target.value})} />
                   </div>
                   <div className="emd-field">
+                    <label className="emd-label" htmlFor="member-detail-join-date">가입일</label>
+                    <input id="member-detail-join-date" type="date" value={editForm.join_date ?? data.member.join_date?.slice(0, 10) ?? ""} onChange={e => setEditForm({...editForm, join_date: e.target.value})} />
+                  </div>
+                  <div className="emd-field">
                     <label className="emd-label">라커번호</label>
                     <input placeholder="미지정" value={editForm.locker_number} onChange={e => setEditForm({...editForm, locker_number: e.target.value})} />
                   </div>
@@ -1893,13 +1935,18 @@ export default function MemberDetailPage() {
                     </select>
                   </div>
                   <div className="emd-field">
-                    <label className="emd-label">시작일</label>
+                    <label className="emd-label">운동 시작일</label>
                     <input type="date" value={editForm.start_date} onChange={e => {
                       const newStart = e.target.value;
-                      if (editForm.end_date) {
-                        const diff = new Date(editForm.end_date).getTime() - new Date(editForm.start_date).getTime();
-                        const newEnd = new Date(new Date(newStart).getTime() + diff).toISOString().slice(0,10);
-                        setEditForm({...editForm, start_date: newStart, end_date: newEnd, locker_end_date: editForm.locker_end_date ? newEnd : ""});
+                      const previousStart = editForm.start_date || data.member.start_date?.slice(0, 10);
+                      if (newStart && previousStart && editForm.end_date) {
+                        const moveBy = Date.parse(newStart) - Date.parse(previousStart);
+                        const newEnd = new Date(Date.parse(editForm.end_date) + moveBy).toISOString().slice(0, 10);
+                        const lockerEnd = editForm.locker_end_date;
+                        const newLockerEnd = lockerEnd && editForm.locker_number
+                          ? new Date(Date.parse(lockerEnd) + moveBy).toISOString().slice(0, 10)
+                          : lockerEnd;
+                        setEditForm({...editForm, start_date: newStart, end_date: newEnd, locker_end_date: newLockerEnd});
                       } else {
                         setEditForm({...editForm, start_date: newStart});
                       }
@@ -1907,7 +1954,7 @@ export default function MemberDetailPage() {
                   </div>
                   <div className="emd-field">
                     <label className="emd-label">만료일</label>
-                    <input type="date" value={editForm.end_date} onChange={e => setEditForm({...editForm, end_date: e.target.value, locker_end_date: editForm.locker_end_date ? e.target.value : ""})} />
+                    <input type="date" value={editForm.end_date} onChange={e => setEditForm({...editForm, end_date: e.target.value})} />
                   </div>
                   <div className="emd-field">
                     <label className="emd-label">잔여횟수</label>
@@ -2003,6 +2050,12 @@ export default function MemberDetailPage() {
               }}>삭제</button>
               <div style={{ marginLeft: "auto" }}>
                 <button className="btn" disabled={editSaving} style={{ fontSize: 13, height: 36, padding: "0 20px", fontWeight: 700 }} onClick={async () => {
+                  if (editForm.start_date !== (data.member.start_date?.slice(0, 10) || "") || editForm.end_date !== (data.member.end_date?.slice(0, 10) || "")) {
+                    if (!editForm.start_date || !editForm.end_date || editForm.end_date < editForm.start_date) {
+                      alert("운동 시작일과 만료일을 확인해주세요.");
+                      return;
+                    }
+                  }
                   setEditSaving(true);
                   const payload = {
                     member_id: data.member.member_id,
@@ -2012,8 +2065,9 @@ export default function MemberDetailPage() {
                     checkin_code: editForm.checkin_code,
                     gender: editForm.gender,
                     birth_date: editForm.birth_date,
+                    join_date: editForm.join_date,
                     locker_no: editForm.locker_number,
-                    locker_end_date: editForm.locker_end_date,
+                    locker_end_date: editForm.locker_end_date !== (data.member.locker_end_date?.slice(0, 10) || "") ? editForm.locker_end_date : undefined,
                     staff_name: editForm.coach_name,
                     product_name: editForm.product_name,
                     pass_type: editForm.pass_type,

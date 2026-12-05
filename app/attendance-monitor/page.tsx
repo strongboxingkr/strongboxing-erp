@@ -6,7 +6,7 @@ const RESULT_LABEL: Record<string, { text: string; color: string }> = {
   SUCCESS: { text: "입장", color: "#22c55e" },
   CHECK_OUT: { text: "퇴장", color: "#3b82f6" },
   EXPIRED: { text: "만료", color: "#ef4444" },
-  EXPIRED_ENTRY: { text: "입장(만료)", color: "#f97316" },
+  EXPIRED_ENTRY: { text: "입장(만료)", color: "#f87171" },
   NO_COUNT_ENTRY: { text: "입장(횟수없음)", color: "#f97316" },
   REST: { text: "휴회", color: "#f59e0b" },
   DUPLICATE: { text: "중복", color: "#a855f7" },
@@ -61,7 +61,10 @@ export default function AttendanceMonitorPage() {
     setRows(newRows);
 
     if (newRows.length > 0) {
-      const newest = newRows[0];
+      const first = newRows[0];
+      const newest = first.result === "SUCCESS" && String(first.memo ?? "").split("\n")[0] === "만료 회원 입장"
+        ? { ...first, result: "EXPIRED_ENTRY" }
+        : first;
       if (newest.attendance_id !== lastId) {
         setLatest(newest);
         setLastId(newest.attendance_id);
@@ -96,7 +99,10 @@ export default function AttendanceMonitorPage() {
       mergedMap.set(id, { ...r, checkin_time: null, checkout_time: null });
     }
     const entry = mergedMap.get(id)!;
-    if (r.result === "SUCCESS") entry.checkin_time = r.checkin_time;
+    if (r.result === "SUCCESS") {
+      entry.checkin_time = r.checkin_time;
+      entry.expired_entry = String(r.memo ?? "").split("\n")[0] === "만료 회원 입장";
+    }
     if (r.result === "CHECK_OUT") entry.checkout_time = r.checkin_time;
   });
   const successRows = [...mergedMap.values()].sort((a, b) => {
@@ -285,7 +291,7 @@ export default function AttendanceMonitorPage() {
           ) : (
             successRows.map((r, i) => {
               const today = new Date().toISOString().slice(0, 10);
-              const isExpired = r.end_date && r.end_date.slice(0, 10) < today && r.pass_type === "PERIOD";
+              const isExpired = r.expired_entry || (r.end_date && r.end_date.slice(0, 10) < today && r.pass_type === "PERIOD");
               const noCount = r.pass_type === "COUNT" && (r.remaining_count ?? 1) <= 0;
               const isAlert = isExpired || noCount;
               return (

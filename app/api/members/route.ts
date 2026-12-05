@@ -1,6 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { getUserFromRequest, isAdminOrOwner } from "@/lib/auth";
+import { activateScheduledMembership, kstToday } from "@/lib/membership-ops";
 
 export async function GET(req: Request) {
   try {
@@ -39,6 +40,17 @@ export async function GET(req: Request) {
       sql += ` AND m.branch_name = ? `;
       params.push(user.branch_name);
     }
+
+    const today = kstToday();
+    const [due]: any = await pool.query(
+      `${sql}
+       AND m.status NOT IN ('REST', 'DELETED')
+       AND (m.end_date IS NULL OR m.end_date < ?)
+       AND EXISTS (SELECT 1 FROM payments p WHERE p.member_id = m.member_id
+         AND p.membership_pending = 1 AND p.start_date <= ? AND p.end_date >= ?)`,
+      [...params, today, today, today]
+    );
+    for (const member of due) await activateScheduledMembership(member, today);
 
     if (search) {
       sql += `

@@ -63,7 +63,7 @@ export async function activateScheduledMembership(member: any, today: string) {
         (current.end_date && String(current.end_date).slice(0, 10) >= today)) return current ?? member;
 
     const [payments] = await conn.query(
-      `SELECT payment_id, product_name, pass_type, total_count, scheduled_weekly_limit, start_date, end_date
+      `SELECT payment_id, product_name, pass_type, total_count, scheduled_weekly_limit, scheduled_has_uniform, start_date, end_date
        FROM payments WHERE member_id = ? AND membership_pending = 1
          AND start_date <= ? AND end_date >= ?
        ORDER BY start_date, payment_id LIMIT 1 FOR UPDATE`,
@@ -76,12 +76,13 @@ export async function activateScheduledMembership(member: any, today: string) {
     await conn.query("SET @sbm_change_ref_type = 'payment', @sbm_change_ref_id = ?", [next.payment_id]);
     await conn.query(
       `UPDATE members SET product_name = ?, pass_type = ?, weekly_limit = ?, remaining_count = ?,
-                          start_date = ?, end_date = ?, status = 'ACTIVE' WHERE member_id = ?`,
-      [next.product_name, next.pass_type, next.scheduled_weekly_limit, remaining, next.start_date, next.end_date, current.member_id]
+                          start_date = ?, end_date = ?, has_uniform = COALESCE(?, has_uniform), status = 'ACTIVE' WHERE member_id = ?`,
+      [next.product_name, next.pass_type, next.scheduled_weekly_limit, remaining, next.start_date, next.end_date, next.scheduled_has_uniform, current.member_id]
     );
     await conn.query("UPDATE payments SET membership_pending = 0 WHERE payment_id = ?", [next.payment_id]);
     return { ...current, product_name: next.product_name, pass_type: next.pass_type, weekly_limit: next.scheduled_weekly_limit,
-      remaining_count: remaining, start_date: next.start_date, end_date: next.end_date, status: "ACTIVE" };
+      remaining_count: remaining, start_date: next.start_date, end_date: next.end_date,
+      has_uniform: next.scheduled_has_uniform ?? current.has_uniform, status: "ACTIVE" };
   });
 }
 
@@ -93,6 +94,27 @@ const ms = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(
 export const addDays = (d: string, n: number) => new Date(ms(d) + n * 86400000).toISOString().slice(0, 10);
 export const diffDays = (a: string, b: string) => Math.round((ms(b) - ms(a)) / 86400000);
 export const d10 = (v: any) => (v ? String(v).slice(0, 10) : null);
+
+export async function shiftOverlappingRenewals(conn: any, memberId: number, currentEnd: string) {
+  const [queued] = await conn.query(
+    `SELECT payment_id, start_date, end_date FROM payments
+     WHERE member_id = ? AND membership_pending = 1 AND start_date IS NOT NULL AND end_date IS NOT NULL
+     ORDER BY start_date, payment_id FOR UPDATE`,
+    [memberId]
+  );
+  let previousEnd = currentEnd;
+  for (const pass of queued) {
+    const start = d10(pass.start_date)!;
+    const end = d10(pass.end_date)!;
+    const earliestStart = addDays(previousEnd, 1);
+    const daysToShift = Math.max(0, diffDays(start, earliestStart));
+    previousEnd = addDays(end, daysToShift);
+    if (daysToShift) {
+      await conn.query("UPDATE payments SET start_date = ?, end_date = ? WHERE payment_id = ?",
+        [earliestStart, previousEnd, pass.payment_id]);
+    }
+  }
+}
 
 // ---------------- 휴회 ----------------
 export class HoldError extends Error {

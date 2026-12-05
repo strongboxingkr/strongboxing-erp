@@ -122,7 +122,20 @@ export default function NaverReservationsPage() {
     try {
       const calRes = await apiFetch(calUrl);
       const calData = await calRes.json();
-      const calRows = (calData.rows || []).map((e: any) => ({
+      // 동기화된 캘린더 일정은 연결된 원본 예약이 목록에 있을 때 한 번만 표시한다.
+      const reservationKeys = new Set<string>();
+      for (const row of naverRows) {
+        const reservationNo = String(row.memo ?? "").match(/^예약번호:[ \t]*([A-Za-z0-9-]+)[ \t]*\r?$/m)?.[1];
+        const calendarSourceId = reservationNo && reservationNo !== "-" ? reservationNo : row.reservation_id;
+        for (const id of [row.source_email_id, calendarSourceId]) {
+          if (id && id !== "-") reservationKeys.add(JSON.stringify([row.branch_name, String(id)]));
+        }
+      }
+      const syncedSources = new Set(["NAVER_RESERVATION", "KAKAO_RESERVATION", "HOMEPAGE_RESERVATION"]);
+      const calRows = (calData.rows || []).filter((event: any) =>
+        !syncedSources.has(event.source_type)
+        || !reservationKeys.has(JSON.stringify([event.branch_name, String(event.source_id ?? "")]))
+      ).map((e: any) => ({
         reservation_id: `cal_${e.event_id}`,
         _cal_event_id: e.event_id,
         branch_name: e.branch_name,
@@ -332,7 +345,10 @@ ${r.customer_name}님 예약이 확정되었습니다.
         .res-table th { background: #f9fafb; font-weight: 600; color: #6B7280; text-align: left; }
         .res-table tbody tr:last-child td { border-bottom: none; }
         .res-table tbody tr:hover td { background: #f8faff; cursor: pointer; }
-        .res-table .col-wrap { white-space: normal; word-break: break-all; }
+        .res-table .col-wrap { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; padding-block: 8px; }
+        .res-actions, .res-quick-dates { display: flex; flex-wrap: wrap; gap: 6px; }
+        .res-card-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
+        .res-card-meta { margin-top: 4px; font-size: 13px; color: #475569; }
         .stat-tab { height: 32px; padding: 0 12px; border-radius: 6px; font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid #e5e7eb; background: #fff; color: #374151; white-space: nowrap; }
         .stat-tab.active { background: #111827; color: #fff; border-color: #111827; }
         .field-label { font-size: 11px; color: #9CA3AF; margin-bottom: 3px; }
@@ -349,10 +365,22 @@ ${r.customer_name}님 예약이 확정되었습니다.
           .res-cards { display: flex !important; }
           .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
           .filter-grid .input { box-sizing: border-box; min-width: 0 !important; max-width: 100%; }
+          .filter-grid > * { min-width: 0; }
+          .filter-grid > select, .filter-grid > .res-branch-label, .filter-grid > .res-search { grid-column: 1 / -1; }
           .modal-box { max-height: 95vh; }
         }
         .res-cards { display: none; flex-direction: column; gap: 10px; }
         .res-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px 16px; cursor: pointer; }
+        @media (max-width: 640px) {
+          .res-actions > .btn { width: auto; min-height: 44px; }
+          .stat-tab { min-height: 44px; }
+          .filter-grid .btn, .filter-grid .input { min-height: 44px; }
+          .filter-grid .input { padding: 0 8px; font-size: 16px !important; }
+          .filter-grid input[type="date"] { display: block; appearance: none; -webkit-appearance: none; }
+          .filter-grid input::-webkit-date-and-time-value { min-width: 0; margin: 0; text-align: center; }
+          .field-label { font-size: 12px; color: #475569; }
+          .res-card { line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+        }
       `}</style>
 
       {/* 상단 바 */}
@@ -361,7 +389,7 @@ ${r.customer_name}님 예약이 확정되었습니다.
           방문일 기준 · <strong style={{ color: "#111827" }}>{startDate || "전체"}{endDate ? ` ~ ${endDate}` : ""}</strong>
           <span style={{ marginLeft: 8, color: "#9CA3AF" }}>총 {filtered.length}건</span>
         </div>
-        <div style={{ display: "flex", gap: 6 }}>
+        <div className="res-actions">
           <button className="btn secondary" style={{ height: 36, fontSize: 13 }} onClick={() => loadReservations(user)}>새로고침</button>
           <button className="btn" style={{ height: 36, fontSize: 13 }} onClick={syncGmail}>메일 동기화</button>
           <button className="btn secondary" style={{ height: 36, fontSize: 13 }} onClick={syncKakao}>카카오 동기화</button>
@@ -386,21 +414,21 @@ ${r.customer_name}님 예약이 확정되었습니다.
               {branches.map((b) => <option key={b.option_id}>{b.option_name}</option>)}
             </select>
           ) : (
-            <div style={{ fontSize: 13, color: "#374151", fontWeight: 500 }}>{user?.branch_name}</div>
+            <div className="res-branch-label" style={{ fontSize: 13, color: "#374151", fontWeight: 500 }}>{user?.branch_name}</div>
           )}
           <div>
-            <div className="field-label">방문 시작일</div>
-            <input className="input" type="date" style={{ height: 36, fontSize: 13 }} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            <label className="field-label" style={{ display: "block" }} htmlFor="reservation-start">방문 시작일</label>
+            <input id="reservation-start" className="input" type="date" style={{ height: 36, fontSize: 13 }} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
           </div>
           <div>
-            <div className="field-label">방문 종료일</div>
-            <input className="input" type="date" style={{ height: 36, fontSize: 13 }} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            <label className="field-label" style={{ display: "block" }} htmlFor="reservation-end">방문 종료일</label>
+            <input id="reservation-end" className="input" type="date" style={{ height: 36, fontSize: 13 }} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
           </div>
-          <input className="input" style={{ height: 36, fontSize: 13, alignSelf: "end" }} placeholder="예약자명, 전화번호, 상품 검색" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className="input res-search" aria-label="예약자명, 전화번호, 상품 검색" style={{ height: 36, fontSize: 13, alignSelf: "end" }} placeholder="예약자명, 전화번호, 상품 검색" value={search} onChange={(e) => setSearch(e.target.value)} />
           <button className="btn" style={{ height: 36, fontSize: 13, whiteSpace: "nowrap" }} onClick={() => loadReservations(user)}>검색</button>
           <button className="btn secondary" style={{ height: 36, fontSize: 13, whiteSpace: "nowrap" }} onClick={() => { setBranch("전체"); setStartDate(today); setEndDate(addDays(today, 30)); setSearch(""); setStatusFilter("전체"); }}>초기화</button>
         </div>
-        <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+        <div className="res-quick-dates" style={{ marginTop: 8 }}>
           <button className="stat-tab" onClick={() => setQuick(today, today)}>오늘</button>
           <button className="stat-tab" onClick={() => setQuick(weekStart(), addDays(weekStart(), 6))}>이번 주</button>
           <button className="stat-tab" onClick={() => setQuick(monthStart(), monthEnd())}>이번 달</button>
@@ -465,13 +493,11 @@ ${r.customer_name}님 예약이 확정되었습니다.
             const source = getSourceInfo(r);
             return (
               <div key={r.reservation_id} className="res-card" onClick={() => openModal(r)}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                  <div>
-                    <div style={{ fontWeight: 700 }}>{displayCustomerName(r, source.label)} <span style={{ fontSize: 11, color: source.color }}>{source.label}</span></div>
-                    <div style={{ fontSize: 12, color: "#9CA3AF", marginTop: 2 }}>{r.branch_name} · {r.reservation_date?.slice(0, 10)} {r.reservation_time}</div>
-                  </div>
+                <div className="res-card-heading">
+                  <div style={{ fontWeight: 700 }}>{displayCustomerName(r, source.label)} <span style={{ fontSize: 11, color: source.color }}>{source.label}</span></div>
                   <span style={{ fontSize: 12, fontWeight: 600, color: getStatusColor(r.status), whiteSpace: "nowrap" }}>● {r.status}</span>
                 </div>
+                <div className="res-card-meta">{r.branch_name} · <span style={{ whiteSpace: "nowrap" }}>{r.reservation_date?.slice(0, 10)} {r.reservation_time}</span></div>
                 <div style={{ marginTop: 6, fontSize: 13, color: "#374151" }}>{r.reservation_product || "-"}</div>
                 <div style={{ marginTop: 4, fontSize: 12, color: r.phone ? "#6B7280" : "#ef4444" }}>{r.phone || "미입력"}</div>
               </div>

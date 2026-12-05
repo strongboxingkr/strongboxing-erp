@@ -2,7 +2,7 @@ import { getBranchSmsSender } from "@/lib/branch-integrations";
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { SolapiMessageService } from "solapi";
-import { activateScheduledMembership, computeReleaseEnd, kstToday, withMemberChange } from "@/lib/membership-ops";
+import { activateScheduledMembership, computeReleaseEnd, kstToday, shiftOverlappingRenewals, withMemberChange } from "@/lib/membership-ops";
 import { getErpUser } from "@/lib/erp-session";
 
 export async function POST(req: Request) {
@@ -181,11 +181,14 @@ export async function POST(req: Request) {
         await withMemberChange(
           { type: "HOLD_RELEASE", reason: "휴회 후 첫 출석으로 이용 재개", source: "check-in", refType: "hold", refId: hold.hold_id, actor: "시스템(자동)" },
           async (conn) => {
-            await conn.query(
+            await conn.query("SELECT member_id FROM members WHERE member_id = ? FOR UPDATE", [member.member_id]);
+            const [released] = await conn.query(
               `UPDATE member_holds SET released_at = NOW(), released_by = '시스템(자동)' WHERE hold_id = ? AND released_at IS NULL`,
               [hold.hold_id]
             );
-            await conn.query(`UPDATE members SET status = 'ACTIVE', end_date = ? WHERE member_id = ? AND status = 'REST'`, [newEndDate, member.member_id]);
+            if (!released.affectedRows) return;
+            const [updated] = await conn.query(`UPDATE members SET status = 'ACTIVE', end_date = ? WHERE member_id = ? AND status = 'REST'`, [newEndDate, member.member_id]);
+            if (updated.affectedRows) await shiftOverlappingRenewals(conn, member.member_id, newEndDate);
           }
         );
 
@@ -233,7 +236,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ success: false, result: "EXPIRED", message: "사용 기간이 끝난 횟수권입니다." });
       }
 
-      await saveAttendance(member, "SUCCESS", memo || "만료 회원 입장");
+      await saveAttendance(member, "SUCCESS", memo ? `만료 회원 입장\n${memo}` : "만료 회원 입장");
 
       return NextResponse.json({
         success: true,
@@ -248,7 +251,7 @@ export async function POST(req: Request) {
           product_name: member.product_name,
           pass_type: member.pass_type,
           end_date: member.end_date,
-          remaining_count: member.remaining_count,
+          remaining_count: "0일",
         },
       });
     }
