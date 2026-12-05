@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
-import { kstToday, withMemberChange } from "@/lib/membership-ops";
-import { canManageBranch, getErpUser, requireRole } from "@/lib/erp-session";
+import { carryForwardLocker, kstToday, withMemberChange } from "@/lib/membership-ops";
+import { getErpUser } from "@/lib/erp-session";
 
 function addDays(dateString: string, days: number) {
   const date = new Date(dateString.slice(0, 10));
@@ -42,8 +42,6 @@ export async function POST(req: Request) {
       extend_locker,   // true: 라커 종료일을 회원권 종료일에 맞춰 갱신 (회원에게 라커가 있을 때만)
       locker_end_date, // 별도 라커 종료일 지정 시 사용; 없으면 계산된 end_date 사용
       weekly_limit,    // 주N회 제한 (null=무제한)
-      renewal_uniform,
-      new_locker,
       renewal_total_count,
     } = body;
 
@@ -105,14 +103,6 @@ export async function POST(req: Request) {
     if (memberRows.length === 0) {
       return NextResponse.json({ success: false, message: "회원 없음" });
     }
-    if (new_locker && (
-      body.schedule_renewal !== true || purpose !== "PASS" ||
-      !requireRole(user, ["ADMIN", "OWNER", "DIRECTOR"]) ||
-      branch_name !== memberRows[0].branch_name || !canManageBranch(user, branch_name)
-    )) {
-      return NextResponse.json({ success: false, message: "새 락커를 배정할 권한이 없습니다." }, { status: 403 });
-    }
-
     // ── 일반 결제: payments 기록만, members 갱신 없음 ──────────────
     if (purpose === "GENERAL") {
       // PASS_PRODUCT에 등록된 상품을 GENERAL로 보내면 거절
@@ -197,9 +187,6 @@ export async function POST(req: Request) {
     if (productPassType === "DAILY") {
       if (renewal_total_count != null) {
         return NextResponse.json({ success: false, message: "일일권은 총 이용횟수를 변경할 수 없습니다." }, { status: 400 });
-      }
-      if (new_locker) {
-        return NextResponse.json({ success: false, message: "일일권의 새 락커는 락커 관리에서 배정해주세요." }, { status: 400 });
       }
       const kstToday = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
       const useDate = use_date_input ? String(use_date_input).slice(0, 10) : kstToday;
@@ -291,10 +278,6 @@ export async function POST(req: Request) {
     let scheduled = false;
     let duplicatePayment = false;
     const remaining_count = pass_type === "COUNT" ? count_value : 0;
-    if (new_locker && (!Number.isSafeInteger(Number(new_locker.locker_no)) || Number(new_locker.locker_no) <= 0)) {
-      return NextResponse.json({ success: false, message: "락커 번호를 확인해주세요." }, { status: 400 });
-    }
-
     const hadPayment = !!memberRows[0].product_name || !!memberRows[0].end_date;
     await withMemberChange(
       {
@@ -361,8 +344,8 @@ export async function POST(req: Request) {
 
         if (scheduled) {
           await conn.query(
-            "UPDATE payments SET membership_pending = 1, scheduled_weekly_limit = ?, scheduled_has_uniform = ? WHERE payment_id = ?",
-            [wkLimit ?? null, typeof renewal_uniform === "boolean" ? Number(renewal_uniform) : null, payRes.insertId]
+            "UPDATE payments SET membership_pending = 1, scheduled_weekly_limit = ? WHERE payment_id = ?",
+            [wkLimit ?? null, payRes.insertId]
           );
         }
 
@@ -380,36 +363,8 @@ export async function POST(req: Request) {
         memberUpdateSql += `, remaining_count = ?, start_date = ?, end_date = ?, status = 'ACTIVE' WHERE member_id = ?`;
         memberUpdateParams.push(remaining_count, start_date, end_date, member_id);
         if (!scheduled) await conn.query(memberUpdateSql, memberUpdateParams);
-        if (!scheduled && body.schedule_renewal === true && typeof renewal_uniform === "boolean") {
-          await conn.query("UPDATE members SET has_uniform = ? WHERE member_id = ?", [Number(renewal_uniform), member_id]);
-        }
-
-        if (new_locker) {
-          const zone = String(new_locker.locker_zone || "A");
-          const no = Number(new_locker.locker_no);
-          const lockerEnd = new_locker.end_date || end_date;
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(lockerEnd) || lockerEnd < start_date) throw new Error("LOCKER_BAD_DATE");
-          const [current] = await conn.query("SELECT branch_name, locker_no, name, gender FROM members WHERE member_id = ? FOR UPDATE", [member_id]);
-          if (!current[0] || current[0].branch_name !== branch_name || current[0].locker_no) throw new Error("LOCKER_ASSIGNMENT_UNCLEAR");
-          const [occupied] = await conn.query(
-            `SELECT locker_id FROM lockers WHERE branch_name = ? AND member_id IS NOT NULL
-             AND (member_id = ? OR (locker_no = ? AND (locker_zone = ? OR locker_zone IS NULL))) FOR UPDATE`,
-            [branch_name, member_id, no, zone]
-          );
-          if (occupied.length) throw new Error("LOCKER_OCCUPIED");
-          await conn.query(
-            `INSERT INTO lockers (branch_name, locker_zone, locker_no, member_id, member_name, gender, start_date, end_date)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE member_id=VALUES(member_id), member_name=VALUES(member_name),
-               gender=VALUES(gender), start_date=VALUES(start_date), end_date=VALUES(end_date)`,
-            [branch_name, zone, no, member_id, current[0].name, current[0].gender, start_date, lockerEnd]
-          );
-          await conn.query("UPDATE members SET locker_no = ?, has_locker = 1 WHERE member_id = ?", [no, member_id]);
-          await conn.query(
-            `INSERT INTO member_histories (member_id, member_name, action_type, action_memo, new_value, created_by)
-             VALUES (?, ?, 'LOCKER_ASSIGN', '재등록 시 락커 배정', ?, ?)`,
-            [member_id, current[0].name, JSON.stringify({ locker_zone: zone, locker_no: no, start_date, end_date: lockerEnd }), user.login_id || "직원"]
-          );
+        if (!scheduled && body.schedule_renewal === true) {
+          await carryForwardLocker(conn, member_id, end_date);
         }
 
         // 라커 기간 연장: extend_locker=true 이고 회원에게 라커가 있을 때만
@@ -455,10 +410,6 @@ export async function POST(req: Request) {
     if (error instanceof Error && error.message.startsWith("RENEWAL_START_CONFLICT:")) {
       const availableStart = error.message.slice("RENEWAL_START_CONFLICT:".length);
       return NextResponse.json({ success: false, message: `다른 회원권과 기간이 겹칩니다. ${availableStart} 이후로 시작일을 직접 선택해주세요.` }, { status: 409 });
-    }
-    if (error instanceof Error && ["LOCKER_BAD_DATE", "LOCKER_OCCUPIED"].includes(error.message)) {
-      return NextResponse.json({ success: false, message: error.message === "LOCKER_BAD_DATE"
-        ? "락커 종료일을 확인해주세요." : "락커가 이미 배정되어 있습니다. 빈 락커를 다시 선택해주세요." }, { status: 409 });
     }
     if (error instanceof Error && error.message === "LOCKER_ASSIGNMENT_UNCLEAR") {
       return NextResponse.json({ success: false, message: "연장할 라커를 확인할 수 없습니다. 회원 상세의 라커 탭에서 배정을 확인해주세요." }, { status: 409 });

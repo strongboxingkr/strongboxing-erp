@@ -52,6 +52,24 @@ export async function taggedQuery(ctx: ChangeCtx, sql: string, params: unknown[]
   return withMemberChange(ctx, (conn) => conn.query(sql, params)) as Promise<[any, any]>;
 }
 
+export async function carryForwardLocker(conn: any, memberId: number, renewalEnd: string) {
+  const [assigned] = await conn.query(
+    `SELECT l.locker_id, l.end_date FROM lockers l
+     JOIN members m ON m.member_id = l.member_id AND m.branch_name = l.branch_name
+     WHERE m.member_id = ? AND m.locker_no IS NOT NULL
+     FOR UPDATE`,
+    [memberId]
+  );
+  if (assigned.length !== 1) return;
+  const existingEnd = assigned[0].end_date ? String(assigned[0].end_date).slice(0, 10) : null;
+  if (!existingEnd || existingEnd >= renewalEnd) return existingEnd;
+  await conn.query(
+    "UPDATE lockers SET end_date = ? WHERE locker_id = ? AND end_date < ?",
+    [renewalEnd, assigned[0].locker_id, renewalEnd]
+  );
+  return renewalEnd;
+}
+
 export async function activateScheduledMembership(member: any, today: string) {
   if (member.status === "REST" || member.status === "DELETED" ||
       (member.end_date && String(member.end_date).slice(0, 10) >= today)) return member;
@@ -63,7 +81,7 @@ export async function activateScheduledMembership(member: any, today: string) {
         (current.end_date && String(current.end_date).slice(0, 10) >= today)) return current ?? member;
 
     const [payments] = await conn.query(
-      `SELECT payment_id, product_name, pass_type, total_count, scheduled_weekly_limit, scheduled_has_uniform, start_date, end_date
+      `SELECT payment_id, product_name, pass_type, total_count, scheduled_weekly_limit, start_date, end_date
        FROM payments WHERE member_id = ? AND membership_pending = 1
          AND start_date <= ? AND end_date >= ?
        ORDER BY start_date, payment_id LIMIT 1 FOR UPDATE`,
@@ -76,13 +94,14 @@ export async function activateScheduledMembership(member: any, today: string) {
     await conn.query("SET @sbm_change_ref_type = 'payment', @sbm_change_ref_id = ?", [next.payment_id]);
     await conn.query(
       `UPDATE members SET product_name = ?, pass_type = ?, weekly_limit = ?, remaining_count = ?,
-                          start_date = ?, end_date = ?, has_uniform = COALESCE(?, has_uniform), status = 'ACTIVE' WHERE member_id = ?`,
-      [next.product_name, next.pass_type, next.scheduled_weekly_limit, remaining, next.start_date, next.end_date, next.scheduled_has_uniform, current.member_id]
+                          start_date = ?, end_date = ?, status = 'ACTIVE' WHERE member_id = ?`,
+      [next.product_name, next.pass_type, next.scheduled_weekly_limit, remaining, next.start_date, next.end_date, current.member_id]
     );
     await conn.query("UPDATE payments SET membership_pending = 0 WHERE payment_id = ?", [next.payment_id]);
+    const lockerEnd = await carryForwardLocker(conn, current.member_id, String(next.end_date).slice(0, 10));
     return { ...current, product_name: next.product_name, pass_type: next.pass_type, weekly_limit: next.scheduled_weekly_limit,
       remaining_count: remaining, start_date: next.start_date, end_date: next.end_date,
-      has_uniform: next.scheduled_has_uniform ?? current.has_uniform, status: "ACTIVE" };
+      ...(lockerEnd !== undefined ? { locker_end_date: lockerEnd } : {}), status: "ACTIVE" };
   });
 }
 

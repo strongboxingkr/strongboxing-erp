@@ -526,7 +526,7 @@ export default function MemberDetailPage() {
   const [editForm, setEditForm] = useState<any>(null);
   const [editSaving, setEditSaving] = useState(false);
   const [showReregModal, setShowReregModal] = useState(false);
-  const [reregForm, setReregForm] = useState<any>({ product_name: "", weekly_limit: null as number | null, final_amount: "", amount: "", discount_amount: 0, payment_method: "CARD", payment_date: new Date().toISOString().slice(0,10), start_date: "", end_date: "", memo: "", extend_locker: false, locker_end_date: "" });
+  const [reregForm, setReregForm] = useState<any>({ product_name: "", weekly_limit: null as number | null, final_amount: "", amount: "", discount_amount: 0, payment_method: "CARD", payment_date: new Date().toISOString().slice(0,10), start_date: "", end_date: "", memo: "" });
   const todayKst = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
   const listedPasses = payments.filter(p => p.start_date && p.end_date &&
     (p.payment_purpose === "PASS" || (!p.payment_purpose && ["PERIOD", "COUNT"].includes(p.pass_type))) &&
@@ -553,7 +553,7 @@ export default function MemberDetailPage() {
   const uncertainReregRequest = useRef("");
   const [memberLockers, setMemberLockers] = useState<any[]>([]);
   const [availableLockers, setAvailableLockers] = useState<{ locker_zone: string | null; locker_no: number }[]>([]);
-  const [showLockerPicker, setShowLockerPicker] = useState<"edit" | "rereg" | null>(null);
+  const [showLockerPicker, setShowLockerPicker] = useState<"edit" | null>(null);
   const tabBarRef = useRef<HTMLDivElement>(null);
 
   const [uploading, setUploading] =
@@ -964,7 +964,7 @@ export default function MemberDetailPage() {
                       return;
                     }
                     reregPayKey.current = crypto.randomUUID();
-                    setReregForm({ product_name: m.product_name || "", final_amount: "", amount: "", discount_amount: 0, payment_method: "CARD", payment_date: todayKst, start_date: renewalStart, memo: "", extend_locker: false, locker_end_date: "" });
+                    setReregForm({ product_name: m.product_name || "", final_amount: "", amount: "", discount_amount: 0, payment_method: "CARD", payment_date: todayKst, start_date: renewalStart, memo: "" });
                     setShowReregModal(true);
                   }}>재등록</button>
                 <button className="btn secondary" style={{ fontSize: 12, padding: "4px 12px", height: 30 }}
@@ -1636,94 +1636,13 @@ export default function MemberDetailPage() {
                 <div style={{ fontSize: 12, fontWeight: 600, color: "#6b7280", marginBottom: 4 }}>메모 <span style={{ fontWeight: 400, color: "#9ca3af" }}>(선택)</span></div>
                 <textarea className="input" placeholder="메모" rows={2} style={{ resize: "vertical" }} value={reregForm.memo} onChange={e => setReregForm({ ...reregForm, memo: e.target.value })} />
               </div>
-              <label style={{ display: "grid", gap: 6, marginTop: 12 }}>
-                운동복 대여
-                <select className="input" value={reregForm.renewal_uniform === undefined ? "" : String(reregForm.renewal_uniform)}
-                  onChange={e => setReregForm({ ...reregForm, renewal_uniform: e.target.value === "" ? undefined : e.target.value === "true" })}>
-                  <option value="">현재 설정 유지</option>
-                  <option value="true">대여 사용</option>
-                  <option value="false">대여 안 함</option>
-                </select>
-              </label>
-              {/* 락커 섹션 */}
-              <div style={{ borderTop: "1px solid #e5e7eb", paddingTop: 14 }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: "#374151", marginBottom: 10 }}>락커 등록</div>
-                {data.member.locker_no ? (
-                  <div style={{ padding: "12px 14px", background: "#f8fafc", borderRadius: 8, border: "1px solid #e5e7eb" }}>
-                    <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 8 }}>현재 락커: <strong>{data.member.locker_no}</strong></div>
-                    <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 14 }}>
-                      <input type="checkbox" checked={reregForm.extend_locker} onChange={e => setReregForm({ ...reregForm, extend_locker: e.target.checked })} />
-                      락커 기간도 함께 연장
-                    </label>
-                    {reregForm.extend_locker && (
-                      <div style={{ marginTop: 8, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                        <div>
-                          <div style={{ fontSize: 11, color: "#6b7280", marginBottom: 3 }}>락커 종료일</div>
-                          <input className="input" type="date" value={reregForm.locker_end_date} onChange={e => setReregForm({ ...reregForm, locker_end_date: e.target.value })} />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div style={{ padding: "12px 14px", background: "#f8fafc", borderRadius: 8, border: "1px solid #e5e7eb" }}>
-                    <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 14, marginBottom: 10 }}>
-                      <input type="checkbox" checked={!!reregForm.new_locker} onChange={e => {
-                        const checked = e.target.checked;
-                        setReregForm({ ...reregForm, new_locker: checked ? { locker_no: "", locker_zone: "", start_date: reregForm.start_date || "", end_date: "" } : null });
-                        if (checked && data?.member?.branch_name) {
-                          loadAvailableLockers(data.member.branch_name).then(() => setShowLockerPicker("rereg"));
-                        } else {
-                          setShowLockerPicker(null);
-                        }
-                      }} />
-                      새 락커 함께 배정
-                    </label>
-                    {reregForm.new_locker && (
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                        <div>
-                          <div style={{ fontSize: 11, color: "#6b7280", marginBottom: 3 }}>락커 선택</div>
-                          <div style={{ display: "flex", gap: 6 }}>
-                            <input className="input" placeholder="번호 직접 입력" value={reregForm.new_locker.locker_no} onChange={e => { setReregForm({ ...reregForm, new_locker: { ...reregForm.new_locker, locker_no: e.target.value, locker_zone: "" } }); setShowLockerPicker(null); }} />
-                            <button type="button" className="btn secondary" style={{ fontSize: 12, height: 38, padding: "0 10px", whiteSpace: "nowrap" }}
-                              onClick={() => {
-                                if (showLockerPicker === "rereg") { setShowLockerPicker(null); return; }
-                                loadAvailableLockers(data.member.branch_name).then(() => setShowLockerPicker("rereg"));
-                              }}>빈 락커</button>
-                          </div>
-                          {showLockerPicker === "rereg" && (
-                            <div style={{ marginTop: 6, maxHeight: 160, overflowY: "auto", border: "1px solid #e5e7eb", borderRadius: 6, background: "#fff" }}>
-                              {availableLockers.length === 0
-                                ? <div style={{ padding: "8px 12px", fontSize: 12, color: "#9ca3af" }}>빈 락커 없음</div>
-                                : availableLockers.map(l => (
-                                  <div key={`${l.locker_zone}-${l.locker_no}`}
-                                    style={{ padding: "7px 12px", fontSize: 13, cursor: "pointer", borderBottom: "1px solid #f3f4f6" }}
-                                    onClick={() => {
-                                      const locker_no = l.locker_zone ? `${l.locker_zone}-${l.locker_no}` : String(l.locker_no);
-                                      setReregForm({ ...reregForm, new_locker: { ...reregForm.new_locker, locker_no, locker_zone: l.locker_zone || "" } });
-                                      setShowLockerPicker(null);
-                                    }}>
-                                    {l.locker_zone ? `${l.locker_zone}-${l.locker_no}` : l.locker_no}번
-                                  </div>
-                                ))}
-                            </div>
-                          )}
-                        </div>
-                        <div>
-                          <div style={{ fontSize: 11, color: "#6b7280", marginBottom: 3 }}>종료일</div>
-                          <input className="input" type="date" value={reregForm.new_locker.end_date} onChange={e => setReregForm({ ...reregForm, new_locker: { ...reregForm.new_locker, end_date: e.target.value } })} />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+              <p style={{ margin: 0, fontSize: 13, color: "#475569" }}>기존 운동복·락커 사용 설정을 다음 회원권에도 이어갑니다.</p>
             </div>
             <div style={{ padding: "12px 20px", borderTop: "1px solid #e5e7eb", display: "flex", justifyContent: "flex-end", gap: 8, flexShrink: 0 }}>
               <button className="btn secondary" disabled={reregSaving} style={{ height: 38, fontSize: 14, padding: "0 18px" }} onClick={() => setShowReregModal(false)}>취소</button>
               <button className="btn" style={{ height: 38, fontSize: 14, padding: "0 18px" }} disabled={reregSaving} onClick={async () => {
                 if (!reregForm.product_name) { alert("상품을 선택해주세요"); return; }
                 if (!reregForm.final_amount) { alert("결제금액을 입력해주세요"); return; }
-                if (reregForm.new_locker && !String(reregForm.new_locker.locker_no).trim()) { alert("배정할 락커 번호를 입력해주세요."); return; }
                 const m = data.member;
                 const payload: any = {
                   member_id: m.member_id,
@@ -1735,21 +1654,15 @@ export default function MemberDetailPage() {
                   weekly_limit: reregForm.weekly_limit,
                   schedule_renewal: true,
                   idempotency_key: reregPayKey.current,
-                  renewal_uniform: reregForm.renewal_uniform,
                   renewal_total_count: reregForm.total_count ? Number(reregForm.total_count) : undefined,
-                  new_locker: reregForm.new_locker || undefined,
                   amount: Number(reregForm.final_amount),
                   discount_amount: 0,
                   final_amount: Number(reregForm.final_amount),
                   memo: reregForm.memo,
                   payment_purpose: "PASS",
                 };
-                if (reregForm.extend_locker && m.locker_no) {
-                  payload.extend_locker = true;
-                  payload.locker_end_date = reregForm.locker_end_date || undefined;
-                }
                 const body = JSON.stringify(payload);
-                const requestSignature = JSON.stringify([body, reregForm.new_locker ?? null]);
+                const requestSignature = body;
                 if (uncertainReregRequest.current && uncertainReregRequest.current !== requestSignature) {
                   alert("이전 저장 결과를 확인 중입니다. 이전과 같은 내용으로 다시 저장하거나 결제내역을 먼저 확인해주세요.");
                   return;

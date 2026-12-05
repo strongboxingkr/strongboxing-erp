@@ -149,10 +149,7 @@ export default function MembersPage() {
     product_name: string; weekly_limit?: number | null; payment_date: string; start_date: string;
     payment_method: string; amount: string; discount_amount: string;
     final_amount: string; memo: string;
-    extend_locker?: boolean; locker_end_date?: string;
-    renewal_uniform?: boolean;
     total_count?: string;
-    new_locker?: { locker_no: string; locker_zone: string; end_date: string };
     use_date?: string; end_date?: string;
   }>({
     product_name: "",
@@ -552,7 +549,6 @@ export default function MembersPage() {
       discount_amount: "0",
       final_amount: "",
       memo: "",
-      extend_locker: false,
     });
 
     setReregPayKey(crypto.randomUUID());
@@ -568,8 +564,6 @@ export default function MembersPage() {
     if (!extendMember || reregSavingRef.current) return;
     if (!reregForm.product_name) { alert("상품을 선택해주세요"); return; }
     if (!reregForm.final_amount) { alert("결제금액을 입력해주세요"); return; }
-    const newLocker = reregForm.new_locker;
-    if (newLocker && !/^\d+$/.test(newLocker.locker_no.trim())) { alert("배정할 락커 번호를 입력해주세요."); return; }
 
     const startDate = (reregForm as any).start_date || reregForm.payment_date;
     const useDate = (reregForm as any).use_date || null;
@@ -587,9 +581,7 @@ export default function MembersPage() {
       product_name: reregForm.product_name,
       weekly_limit: reregForm.weekly_limit,
       schedule_renewal: true,
-      renewal_uniform: reregForm.renewal_uniform,
       renewal_total_count: reregForm.total_count ? Number(reregForm.total_count) : undefined,
-      new_locker: newLocker,
       amount: Number(reregForm.amount) || Number(reregForm.final_amount),
       discount_amount: Number(reregForm.discount_amount) || 0,
       final_amount: Number(reregForm.final_amount),
@@ -597,11 +589,6 @@ export default function MembersPage() {
       payment_purpose: "PASS",
     };
     if (useDate) payload.use_date = useDate;
-    // 라커 기간 연장: payments/add와 같은 트랜잭션에서 처리 (별도 API 호출 불필요)
-    if (reregForm.extend_locker && !isDaily && extendMember.locker_no) {
-      payload.extend_locker = true;
-      payload.locker_end_date = (reregForm as any).locker_end_date || endDate;
-    }
     reregSavingRef.current = true;
     setReregSaving(true);
     let data;
@@ -1458,88 +1445,7 @@ ${
                   onChange={(e) => setReregForm({ ...reregForm, memo: e.target.value })} />
               </div>
 
-              <label style={{ display: "grid", gap: 6, marginBottom: 12 }}>
-                운동복 대여
-                <select className="input" value={reregForm.renewal_uniform === undefined ? "" : String(reregForm.renewal_uniform)}
-                  onChange={e => setReregForm({ ...reregForm, renewal_uniform: e.target.value === "" ? undefined : e.target.value === "true" })}>
-                  <option value="">현재 설정 유지</option>
-                  <option value="true">대여 사용</option>
-                  <option value="false">대여 안 함</option>
-                </select>
-              </label>
-              {/* 락커 연장 (있을 때만) */}
-              {!extendMember.locker_no && (
-                <div style={{ display: "grid", gap: 8 }}>
-                  <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <input type="checkbox" checked={!!reregForm.new_locker} onChange={e => {
-                      setShowLockerPicker(false);
-                      setReregForm({ ...reregForm, new_locker: e.target.checked ? { locker_no: "", locker_zone: "", end_date: "" } : undefined });
-                    }} />
-                    새 락커 함께 배정
-                  </label>
-                  {reregForm.new_locker && (
-                    <>
-                      <label>락커 번호
-                        <input className="input" inputMode="numeric" value={reregForm.new_locker.locker_no}
-                          onChange={e => setReregForm({ ...reregForm, new_locker: { ...reregForm.new_locker!, locker_no: e.target.value, locker_zone: "" } })} />
-                      </label>
-                      <button className="btn secondary" type="button" onClick={() => loadAvailableLockers(extendMember.branch_name)}>빈 락커 보기</button>
-                      {showLockerPicker && (
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, maxHeight: 160, overflowY: "auto" }}>
-                          {availableLockers.length === 0 && <span>빈 락커 없음</span>}
-                          {availableLockers.map(locker => (
-                            <button key={`${locker.locker_zone}-${locker.locker_no}`} className="btn secondary" type="button"
-                              onClick={() => {
-                                setReregForm({ ...reregForm, new_locker: { ...reregForm.new_locker!, locker_no: String(locker.locker_no), locker_zone: locker.locker_zone } });
-                                setShowLockerPicker(false);
-                              }}>{locker.locker_zone}-{locker.locker_no}</button>
-                          ))}
-                        </div>
-                      )}
-                      {reregForm.new_locker.locker_zone && <span>선택한 구역 {reregForm.new_locker.locker_zone}</span>}
-                      <label>락커 종료일 <span style={{ color: "#6b7280" }}>(선택하지 않으면 회원권 만료일)</span>
-                        <input type="date" className="input" value={reregForm.new_locker.end_date}
-                          onChange={e => setReregForm({ ...reregForm, new_locker: { ...reregForm.new_locker!, end_date: e.target.value } })} />
-                      </label>
-                    </>
-                  )}
-                </div>
-              )}
-              {extendMember.locker_no && (
-                <div style={{ padding: "12px 14px", background: "#f8fafc", borderRadius: 8, border: "1px solid #e5e7eb" }}>
-                  <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 6 }}>
-                    현재 락커: <strong>{extendMember.locker_no}</strong>
-                    {extendMember.locker_end_date
-                      ? <span style={{ marginLeft: 8 }}>락커 종료일: {String(extendMember.locker_end_date).slice(0, 10)}</span>
-                      : extendMember.end_date
-                        ? <span style={{ marginLeft: 8, color: "#9ca3af" }}>회원권 종료일: {extendMember.end_date.slice(0, 10)}</span>
-                        : null
-                    }
-                  </div>
-                  <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 14 }}>
-                    <input type="checkbox" checked={!!(reregForm as any).extend_locker}
-                      onChange={(e) => setReregForm({ ...reregForm, extend_locker: e.target.checked } as any)} />
-                    락커 기간도 함께 연장
-                  </label>
-                  {(reregForm as any).extend_locker && (() => {
-                    const selProd = products.find((p: any) => p.option_name === reregForm.product_name);
-                    const durationMonths = Number(selProd?.duration_months || 0);
-                    const startDate = (reregForm as any).start_date || reregForm.payment_date;
-                    const computedEnd = durationMonths > 0 ? addMonths(startDate, durationMonths) : (reregForm as any).end_date || "";
-                    const displayEnd = (reregForm as any).locker_end_date || computedEnd;
-                    return (
-                      <div style={{ marginTop: 10 }}>
-                        <div style={{ fontSize: 12, fontWeight: 600, color: "#6b7280", marginBottom: 4 }}>
-                          락커 종료일 <span style={{ color: "#f97316" }}>(변경 후: {displayEnd || "미정"})</span>
-                        </div>
-                        <input className="input" type="date" style={{ height: 38, fontSize: 14 }}
-                          value={displayEnd}
-                          onChange={(e) => setReregForm({ ...reregForm, locker_end_date: e.target.value } as any)} />
-                      </div>
-                    );
-                  })()}
-                </div>
-              )}
+              <p style={{ margin: 0, fontSize: 13, color: "#475569" }}>기존 운동복·락커 사용 설정을 다음 회원권에도 이어갑니다.</p>
             </div>
 
             {/* 푸터 버튼 */}
