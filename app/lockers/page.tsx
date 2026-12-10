@@ -10,6 +10,7 @@ export default function LockersPage() {
   const [branches, setBranches] = useState<any[]>([]);
   const [zones, setZones] = useState<any[]>([]);
   const [lockers, setLockers] = useState<any[]>([]);
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
   const [selectedZone, setSelectedZone] = useState<any>(null);
   const [tab, setTab] = useState<"grid" | "settings">("grid");
   const [modal, setModal] = useState<any>(null);
@@ -362,12 +363,15 @@ export default function LockersPage() {
                   {nums.map((no, idx) => {
                     if (no === null) return <div key={`empty-${idx}`} />;
                     const locker = getLocker(no, zone.zone_name);
-                    const used = !!locker?.member_name;
-                    const expired = used && locker.end_date && new Date(locker.end_date) < new Date();
-                    const hasLuggage = expired && locker.has_luggage === 1;
-                    const borderColor = expired ? "#ec4899" : used ? "#3b82f6" : "var(--line)";
-                    const bgColor = expired ? "rgba(236,72,153,0.12)" : used ? "rgba(59,130,246,0.12)" : "var(--panel)";
-                    const textColor = expired ? "#ec4899" : used ? "#3b82f6" : "var(--muted)";
+                    const used = !!(locker?.member_id || locker?.member_name);
+                    const lockerEndDate = locker?.end_date?.slice(0, 10);
+                    const memberEndDate = locker?.member_end_date?.slice(0, 10);
+                    const lockerExpired = used && !!lockerEndDate && lockerEndDate < today;
+                    const memberExpired = used && !!memberEndDate && memberEndDate < today;
+                    const highlight = lockerExpired || memberExpired;
+                    const borderColor = highlight ? "#ec4899" : used ? "#3b82f6" : "var(--line)";
+                    const bgColor = highlight ? "rgba(236,72,153,0.12)" : used ? "rgba(59,130,246,0.12)" : "var(--panel)";
+                    const textColor = highlight ? "#be185d" : used ? "#3b82f6" : "var(--muted)";
                     return (
                       <div
                         key={no}
@@ -389,9 +393,10 @@ export default function LockersPage() {
                         {used && (
                           <>
                             <div className="locker-member-name">{locker.member_name}</div>
-                            <div style={{ fontSize: 8, color: hasLuggage ? "#ec4899" : expired ? "#ef4444" : "var(--muted)", marginTop: 1 }}>
-                              {locker.end_date?.slice(0, 10)}
+                            <div style={{ fontSize: 8, color: highlight ? "#be185d" : "var(--muted)", marginTop: 1 }}>
+                              {lockerEndDate}
                             </div>
+                            {memberExpired && <div style={{ fontSize: 10, color: "#be185d" }}>회원권 만료</div>}
                           </>
                         )}
                       </div>

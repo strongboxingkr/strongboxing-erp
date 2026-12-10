@@ -15,12 +15,20 @@ export async function GET(req: Request) {
     let rows: any[];
     if (member_id) {
       [rows] = await pool.query(
-        `SELECT * FROM lockers WHERE member_id = ? ORDER BY locker_zone, locker_no`,
+        `SELECT l.*, m.end_date AS member_end_date
+         FROM lockers l
+         LEFT JOIN members m ON m.member_id = l.member_id AND m.branch_name = l.branch_name
+         WHERE l.member_id = ?
+         ORDER BY l.locker_zone, l.locker_no`,
         [member_id]
       ) as any;
     } else {
       [rows] = await pool.query(
-        `SELECT * FROM lockers WHERE branch_name = ? ORDER BY locker_zone, locker_no`,
+        `SELECT l.*, m.end_date AS member_end_date
+         FROM lockers l
+         LEFT JOIN members m ON m.member_id = l.member_id AND m.branch_name = l.branch_name
+         WHERE l.branch_name = ?
+         ORDER BY l.locker_zone, l.locker_no`,
         [branch_name]
       ) as any;
     }
