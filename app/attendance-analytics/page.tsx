@@ -75,6 +75,10 @@ export default function AttendanceAnalyticsPage() {
   return (
     <AppShell title="출석통계">
       <style>{`
+        .attendance-filters { padding:20px; display:flex; flex-wrap:wrap; align-items:end; gap:12px; }
+        .attendance-presets, .attendance-views { display:flex; flex-wrap:wrap; gap:8px; }
+        .attendance-chart-card { padding:20px; min-width:0; }
+        .attendance-chart-plot { width:100%; min-width:0; height:230px; }
         .attendance-date-range { display:flex; gap:12px; min-width:0; }
         .attendance-date-range label { display:grid; gap:4px; min-width:0; }
         .attendance-date-display { display:none; }
@@ -87,6 +91,14 @@ export default function AttendanceAnalyticsPage() {
         .attendance-branch-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
         .attendance-branch-value { margin-left:auto; font-variant-numeric:tabular-nums; white-space:nowrap; }
         @media (max-width:640px) {
+          .attendance-filters { padding:12px; gap:8px; }
+          .attendance-presets, .attendance-views { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+          .attendance-presets { flex:1 1 100%; grid-template-columns:repeat(3,minmax(0,1fr)); }
+          .attendance-presets > .btn, .attendance-views > .btn { min-width:0; min-height:40px; padding:5px 4px; font-size:13px; }
+          .attendance-chart-card { padding:12px; }
+          .attendance-chart-plot { height:190px; }
+          .attendance-chart-card h2 { font-size:16px; margin-bottom:4px; }
+          .attendance-chart-card p { margin:6px 0; font-size:13px; }
           .attendance-date-range {
             display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); flex:1 1 100%;
           }
@@ -106,7 +118,7 @@ export default function AttendanceAnalyticsPage() {
         }
       `}</style>
       <div style={{ maxWidth: 1120, margin: "0 auto", display: "grid", gap: 16 }}>
-        {view !== "absence" && <div className="card" style={{ padding: 20, display: "flex", flexWrap: "wrap", alignItems: "end", gap: 12 }}>
+        {view !== "absence" && <div className="card attendance-filters">
           <div className="attendance-date-range">
             <label>
               시작일
@@ -123,11 +135,11 @@ export default function AttendanceAnalyticsPage() {
               </span>
             </label>
           </div>
-          {[1, 7, 30].map((days) => (
+          <div className="attendance-presets">{[1, 7, 30].map((days) => (
             <button key={days} type="button" className="btn secondary" onClick={() => setRange({ start: dateInKorea(days - 1), end: dateInKorea() })}>
               {days === 1 ? "오늘" : `최근 ${days}일`}
             </button>
-          ))}
+          ))}</div>
           {data?.allBranches && view !== "compare" && (
             <label>지점<select className="input" value={selectedBranch?.name ?? ""} onChange={(event) => setBranch(event.target.value)}>
               <option value="">전체 지점</option>
@@ -135,7 +147,7 @@ export default function AttendanceAnalyticsPage() {
             </select></label>
           )}
         </div>}
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }} aria-label="출석통계 보기" role="group">
+        <div className="attendance-views" aria-label="출석통계 보기" role="group">
           <button type="button" className={view === "hours" ? "btn" : "btn secondary"} aria-pressed={view === "hours"} onClick={() => setView("hours")}>시간대별</button>
           <button type="button" className={view === "dates" ? "btn" : "btn secondary"} aria-pressed={view === "dates"} onClick={() => setView("dates")}>날짜별</button>
           {data?.allBranches && <button type="button" className={view === "compare" ? "btn" : "btn secondary"} aria-pressed={view === "compare"} onClick={() => setView("compare")}>지점별 혼잡 시간</button>}
@@ -145,7 +157,7 @@ export default function AttendanceAnalyticsPage() {
         {view !== "absence" && !data && !error && <p role="status">출석통계를 불러오는 중입니다.</p>}
         {view === "absence" && <AbsenceList />}
         {view === "compare" && data?.allBranches && (
-          <section className="card" style={{ padding: 20 }}>
+          <section className="card attendance-chart-card">
             <h2>지점별 혼잡 시간</h2>
             <p>선택한 요일의 시간대별 첫 입장 합계입니다.</p>
             <label>요일 <select className="input" value={weekday} onChange={(event) => setWeekday(Number(event.target.value))}>
@@ -179,13 +191,13 @@ export default function AttendanceAnalyticsPage() {
         )}
         {(view === "hours" || view === "dates") && data && counts && (
           <>
-            <section className="card" style={{ padding: 20 }}>
+            <section className="card attendance-chart-card">
               <h2 style={{ marginTop: 0 }}>{view === "hours" ? "시간대별 입장" : "날짜별 출석"} · 누적 {counts.total.toLocaleString("ko-KR")}명</h2>
               <p style={{ color: "var(--muted)" }}>회원별 하루 첫 입장을 집계합니다.</p>
               {counts.total === 0 ? <p>선택한 기간에 출석 기록이 없습니다.</p> : (
                 <>
                   {busiest && <p><strong>가장 붐빈 {view === "hours" ? "시간대" : "날짜"}</strong> · {busiest.label} · {formatCount(busiest.count)}명</p>}
-                  <div aria-hidden="true" style={{ width: "100%", minWidth: 0, height: 230 }}>
+                  <div className="attendance-chart-plot" aria-hidden="true">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart accessibilityLayer={false} data={chartRows} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
                         <XAxis dataKey="label" minTickGap={18} tick={{ fontSize: 11 }} tickFormatter={(label: string) => view === "dates" ? label.slice(5) : label} />
@@ -215,7 +227,7 @@ export default function AttendanceAnalyticsPage() {
               )}
             </section>
             {data.allBranches && data.branches.length > 0 && (
-              <section className="card" style={{ padding: 20 }}>
+              <section className="card attendance-chart-card">
                 <h2 style={{ marginTop: 0 }}>지점별 출석</h2>
                 <div className="attendance-branch-chart">
                   <div className="attendance-donut" style={{ background: branchTotal

@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { apiFetch } from "@/lib/api";
 
-const today = new Date().toISOString().slice(0, 10);
+const koreanNow = () => new Date(Date.now() + 9 * 3_600_000).toISOString();
 
 export default function AttendancePage() {
   const [user, setUser] = useState<any>(null);
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(() => koreanNow().slice(0, 10));
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [branches, setBranches] = useState<any[]>([]);
@@ -18,8 +18,13 @@ export default function AttendancePage() {
   const [checkinCode, setCheckinCode] = useState("");
   const [checkinResult, setCheckinResult] = useState<{ ok: boolean; msg: string } | null>(null);
   const [checkinLoading, setCheckinLoading] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [manualDate, setManualDate] = useState(date);
+  const [manualTime, setManualTime] = useState("");
+  const today = koreanNow().slice(0, 10);
 
   const isAdminOrOwner = (role?: string) => role === "ADMIN" || role === "OWNER";
+  const canSetCheckinTime = isAdminOrOwner(user?.role) || user?.role === "DIRECTOR";
 
   const load = async (u = user, d = date, br = selBranch) => {
     if (!u) return;
@@ -59,21 +64,27 @@ export default function AttendancePage() {
   };
 
   const handleCheckin = async () => {
-    if (!checkinCode.trim()) return;
+    if (checkinLoading || !checkinCode.trim() || (manual && (!manualDate || !manualTime))) return;
     setCheckinLoading(true);
     setCheckinResult(null);
     try {
       const branchName = isAdminOrOwner(user?.role) ? (selBranch !== "전체" ? selBranch : "") : user?.branch_name;
       const res = await apiFetch("/api/check-in", {
         method: "POST",
-        body: JSON.stringify({ checkin_code: checkinCode.trim(), branch_name: branchName }),
+        body: JSON.stringify({
+          checkin_code: checkinCode.trim(), branch_name: branchName,
+          ...(manual ? { manual_checkin_at: `${manualDate}T${manualTime}` } : {}),
+        }),
       });
       const json = await res.json();
       if (json.success) {
-        setCheckinResult({ ok: true, msg: `${json.name || ""}님 출석 완료` });
+        const name = json.member?.name || json.name;
+        setCheckinResult({ ok: true, msg: `${name ? `${name}님 ` : ""}출석 완료` });
         setCheckinCode("");
         setTimeout(() => setCheckinResult(null), 3000);
-        load(user, date, selBranch);
+        const checkinDate = manual ? manualDate : today;
+        setDate(checkinDate);
+        load(user, checkinDate, selBranch);
       } else {
         setCheckinResult({ ok: false, msg: json.message || "출석 처리 실패" });
       }
@@ -84,7 +95,6 @@ export default function AttendancePage() {
   };
 
   const successRows = rows.filter(r => r.result === "SUCCESS");
-  const isToday = date === today;
 
   return (
     <AppShell title="출석현황">
@@ -114,8 +124,7 @@ export default function AttendancePage() {
           </span>
         </div>
 
-        {/* 직접 출석 처리 (오늘만) */}
-        {isToday && (
+        {user && (date === today || canSetCheckinTime) && (
           <div style={{ background: "#f8faff", border: "1px solid #dbeafe", borderRadius: 10, padding: "14px 18px", marginBottom: 18 }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: "#1d4ed8", marginBottom: 10 }}>직접 출석 처리</div>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -125,22 +134,38 @@ export default function AttendancePage() {
                 value={checkinCode}
                 onChange={e => setCheckinCode(e.target.value)}
                 onKeyDown={e => e.key === "Enter" && handleCheckin()}
-                style={{ height: 38, padding: "0 12px", fontSize: 15, border: "1px solid #bfdbfe", borderRadius: 7, flex: 1, maxWidth: 220 }}
+                style={{ height: 38, padding: "0 12px", fontSize: 16, border: "1px solid #bfdbfe", borderRadius: 7, flex: 1, minWidth: 0, maxWidth: 220 }}
                 inputMode="numeric"
               />
               <button
                 onClick={handleCheckin}
-                disabled={checkinLoading || !checkinCode.trim()}
+                disabled={checkinLoading || !checkinCode.trim() || (manual && (!manualDate || !manualTime))}
                 style={{ height: 38, padding: "0 18px", fontSize: 14, fontWeight: 700, background: "#2563eb", color: "#fff", border: "none", borderRadius: 7, cursor: "pointer", opacity: checkinLoading ? 0.6 : 1 }}
               >
                 {checkinLoading ? "처리 중..." : "출석"}
               </button>
-              {checkinResult && (
-                <span style={{ fontSize: 13, fontWeight: 600, color: checkinResult.ok ? "#16a34a" : "#dc2626" }}>
-                  {checkinResult.msg}
-                </span>
-              )}
             </div>
+            {canSetCheckinTime && <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+              <input type="checkbox" checked={manual} disabled={checkinLoading} onChange={(event) => {
+                if (event.target.checked) {
+                  setManualDate(date || today);
+                  setManualTime(koreanNow().slice(11, 16));
+                }
+                setManual(event.target.checked);
+              }} />
+              날짜·시간 지정
+            </label>}
+            {manual && (
+              <div className="mobile-form-pair" style={{ marginTop: 10 }}>
+                <label>출석 날짜<input className="input" type="date" value={manualDate} max={today} disabled={checkinLoading} onChange={(event) => setManualDate(event.target.value)} /></label>
+                <label>출석 시간<input className="input" type="time" value={manualTime} disabled={checkinLoading} onChange={(event) => setManualTime(event.target.value)} /></label>
+              </div>
+            )}
+            {checkinResult && (
+              <p role="status" style={{ margin: "8px 0 0", fontSize: 13, fontWeight: 600, color: checkinResult.ok ? "#16a34a" : "#dc2626" }}>
+                {checkinResult.msg}
+              </p>
+            )}
           </div>
         )}
 

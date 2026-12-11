@@ -3,17 +3,35 @@ import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { SolapiMessageService } from "solapi";
 import { activateScheduledMembership, computeReleaseEnd, kstToday, shiftOverlappingRenewals, withMemberChange } from "@/lib/membership-ops";
-import { getErpUser } from "@/lib/erp-session";
+import { canManageBranch, getErpUser, requireRole } from "@/lib/erp-session";
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
 
     const { phone_last4, checkin_code, memo, check_type = "CHECK_IN", } = body;
+    const manualTime = body.manual_checkin_at;
+    const manual = manualTime !== undefined;
 
     // 기기 토큰으로 지점 확정 (우선). 없으면 body.branch_name 사용 (체크인 화면 등)
     let branch_name: string | undefined = body.branch_name as string | undefined;
     const kioskToken = (req.headers.get("x-kiosk-token") || "").trim();
+    let manualStaff: Awaited<ReturnType<typeof getErpUser>> = null;
+    if (manual) {
+      manualStaff = await getErpUser(req);
+      if (kioskToken || !manualStaff || !requireRole(manualStaff)) {
+        return NextResponse.json({ success: false, message: "수동 출석 시간을 지정할 권한이 없습니다." }, { status: 403 });
+      }
+      if (check_type !== "CHECK_IN" || !isManualCheckinTime(manualTime)) {
+        return NextResponse.json({ success: false, message: "현재 시각 이전의 올바른 출석 날짜와 시간을 입력해주세요." }, { status: 400 });
+      }
+      if (!requireRole(manualStaff, ["OWNER", "ADMIN"])) {
+        if (!manualStaff.branch_name || (branch_name && !canManageBranch(manualStaff, branch_name))) {
+          return NextResponse.json({ success: false, message: "해당 지점의 출석을 처리할 권한이 없습니다." }, { status: 403 });
+        }
+        branch_name = manualStaff.branch_name;
+      }
+    }
     // REQUIRE_KIOSK_TOKEN=true 시 토큰 없음·미등록·해제 요청은 모두 거절 (전환 완료 후 사용)
     const requireToken = process.env.REQUIRE_KIOSK_TOKEN === "true";
     if (kioskToken) {
@@ -27,7 +45,7 @@ export async function POST(req: Request) {
         // 토큰이 있지만 미등록이거나 해제된 경우 → 항상 거절
         return NextResponse.json({ success: false, result: "INVALID_KIOSK_TOKEN", message: "등록되지 않았거나 해제된 기기입니다." });
       }
-    } else if (requireToken) {
+    } else if (requireToken && !manualStaff) {
       // 토큰 없음 + 엄격 모드 → 거절
       return NextResponse.json({ success: false, result: "KIOSK_TOKEN_REQUIRED", message: "기기 인증이 필요합니다." });
     }
@@ -80,7 +98,7 @@ export async function POST(req: Request) {
     }
 
     if (rows.length === 0) {
-      await pool.query(
+      if (!manual) await pool.query(
         `INSERT INTO attendance (member_id, branch_name, member_name, pass_type, used_count, result, memo) VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [null, branch_name || null, null, null, 0, "NOT_FOUND", memo || "회원 없음"]
       );
@@ -93,6 +111,9 @@ export async function POST(req: Request) {
     }
 
     let member = rows[0];
+    if (manualStaff) {
+      return await recordManualCheckin(member.member_id, manualTime, manualStaff, branch_name);
+    }
 
     if (check_type === "CHECK_OUT") {
       // 오늘 입장 기록 없으면 입장으로 처리
@@ -485,6 +506,68 @@ export async function POST(req: Request) {
       { status: 500 }
     );
   }
+}
+
+function isManualCheckinTime(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return false;
+  const local = new Date(`${value}:00Z`);
+  return Number.isFinite(local.getTime()) && local.toISOString().slice(0, 16) === value &&
+    local.getTime() <= Date.now() + 9 * 3_600_000;
+}
+
+async function recordManualCheckin(
+  memberId: number,
+  time: string,
+  staff: NonNullable<Awaited<ReturnType<typeof getErpUser>>>,
+  branch?: string,
+) {
+  const date = time.slice(0, 10);
+  const storedTime = time.replace("T", " ") + ":00";
+  const actor = staff.login_id || "직원";
+  return withMemberChange({ type: "ATTENDANCE", source: "check-in", reason: "시각 지정 수동 출석", actor }, async (conn) => {
+    const [members] = await conn.query("SELECT * FROM members WHERE member_id = ? FOR UPDATE", [memberId]);
+    const member = members[0];
+    if (!member || (branch && member.branch_name !== branch) || !canManageBranch(staff, member.branch_name)) {
+      return NextResponse.json({ success: false, message: "해당 회원의 출석을 처리할 권한이 없습니다." }, { status: 403 });
+    }
+    const [existing] = await conn.query(
+      "SELECT attendance_id FROM attendance WHERE member_id = ? AND result = 'SUCCESS' AND DATE(checkin_time) = ? LIMIT 1",
+      [memberId, date],
+    );
+    if (existing.length) {
+      return NextResponse.json({ success: false, message: "선택한 날짜에 이미 출석한 회원입니다." }, { status: 409 });
+    }
+    const [holds] = await conn.query(
+      `SELECT 1 FROM member_holds WHERE member_id = ? AND hold_start <= ? AND hold_end >= ?
+         AND (released_at IS NULL OR DATE(released_at) > ?) LIMIT 1`,
+      [memberId, date, date, date],
+    );
+    const starts = String(member.start_date ?? "").slice(0, 10);
+    const ends = String(member.end_date ?? "").slice(0, 10);
+    if (!["PERIOD", "COUNT"].includes(member.pass_type) ||
+        !["ACTIVE", "EXPIRED", "REST"].includes(member.status) ||
+        !starts || !ends || date < starts || date > ends || holds.length ||
+        (member.status === "REST" && date === kstToday())) {
+      return NextResponse.json({ success: false, message: "선택한 날짜에 적용할 수 있는 현재 기간권 또는 횟수권이 없습니다." }, { status: 409 });
+    }
+    const used = member.pass_type === "COUNT" ? 1 : 0;
+    const remaining = used ? Number(member.remaining_count ?? 0) - 1 : null;
+    if (remaining !== null && remaining < 0) {
+      return NextResponse.json({ success: false, message: "차감할 수 있는 잔여 횟수가 없습니다." }, { status: 409 });
+    }
+    if (used) await conn.query("UPDATE members SET remaining_count = ? WHERE member_id = ?", [remaining, memberId]);
+    await conn.query(
+      `INSERT INTO attendance (member_id, branch_name, member_name, pass_type, used_count, remaining_count_after, result, memo, checkin_time)
+       VALUES (?, ?, ?, ?, ?, ?, 'SUCCESS', ?, ?)`,
+      [memberId, member.branch_name, member.name, member.pass_type, used, remaining, "시각 지정 수동 출석", storedTime],
+    );
+    await conn.query(
+      `INSERT INTO member_histories (member_id, member_name, action_type, action_memo, new_value, created_by)
+       VALUES (?, ?, 'ATTENDANCE', ?, ?, ?)`,
+      [memberId, member.name, "시각 지정 수동 출석", JSON.stringify({ checkin_time: storedTime, used_count: used, remaining_count: remaining }), actor],
+    );
+    return NextResponse.json({ success: true, result: "SUCCESS", member: { name: member.name } });
+  });
 }
 
 async function saveAttendance(member: any, result: string, memo?: string) {
