@@ -44,7 +44,7 @@ export async function POST(req: Request) {
 
     await connection.beginTransaction();
     let reservationProduct: string | undefined;
-    if (event.source_type === "NAVER_RESERVATION" && event.source_id) {
+    if (["NAVER_RESERVATION", "HOMEPAGE_RESERVATION"].includes(event.source_type) && event.source_id) {
       const sourceId = String(event.source_id);
       const [reservations] = await connection.query<RowDataPacket[]>(
         `SELECT reservation_id, reservation_product FROM naver_reservations
@@ -58,7 +58,7 @@ export async function POST(req: Request) {
       );
       if (reservations.length !== 1) {
         await connection.rollback();
-        return NextResponse.json({ success: false, message: "연결된 네이버 예약을 하나로 확인할 수 없습니다. 예약 목록에서 수정해주세요." }, { status: 409 });
+        return NextResponse.json({ success: false, message: "연결된 원본 예약을 하나로 확인할 수 없습니다. 예약 목록에서 수정해주세요." }, { status: 409 });
       }
       reservationProduct = reservations[0].reservation_product?.trim();
       await connection.query(

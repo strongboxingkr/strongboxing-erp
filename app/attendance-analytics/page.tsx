@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import AppShell from "@/components/AppShell";
 import { apiFetch } from "@/lib/api";
 
 type Counts = { dates: number[]; hours: number[]; weekdays: number[][]; total: number };
 const branchColors = ["#2563eb", "#0f766e", "#7c3aed", "#b45309", "#be185d"];
+const weekdayLabels = ["일", "월", "화", "수", "목", "금", "토"];
 const formatCount = (count: number) => count.toLocaleString("ko-KR");
 type Analytics = {
   allBranches: boolean;
@@ -22,7 +23,7 @@ function dateInKorea(daysAgo = 0) {
 export default function AttendanceAnalyticsPage() {
   const [range, setRange] = useState(() => ({ start: dateInKorea(6), end: dateInKorea() }));
   const [view, setView] = useState<"hours" | "dates" | "compare" | "absence">("hours");
-  const [weekday, setWeekday] = useState(1);
+  const [weekday, setWeekday] = useState(-1);
   const [branch, setBranch] = useState("");
   const [data, setData] = useState<Analytics | null>(null);
   const [error, setError] = useState("");
@@ -71,6 +72,22 @@ export default function AttendanceAnalyticsPage() {
     shareStart += share;
     return { ...item, share, start, end: shareStart, color: branchColors[index % branchColors.length] };
   }) ?? [];
+  const availableWeekdays = new Set(data?.dates.map((day) => new Date(day).getUTCDay()));
+  const selectedWeekday = availableWeekdays.has(weekday) ? weekday : -1;
+  const comparedBranches = branchShares.map((item) => ({
+    name: item.name,
+    color: item.color,
+    hours: selectedWeekday === -1 ? item.hours : item.weekdays[selectedWeekday],
+  }));
+  const comparedHours = Array.from({ length: 24 }, (_, hour) => ({
+    hour,
+    label: `${String(hour).padStart(2, "0")}:00`,
+    counts: comparedBranches.map((item) => item.hours[hour] || 0),
+  }));
+  const occupiedHours = comparedHours.filter((row) => row.counts.some((count) => count > 0));
+  const comparisonChart = occupiedHours.length
+    ? comparedHours.slice(occupiedHours[0].hour, occupiedHours[occupiedHours.length - 1].hour + 1)
+    : [];
 
   return (
     <AppShell title="출석통계">
@@ -159,13 +176,29 @@ export default function AttendanceAnalyticsPage() {
         {view === "compare" && data?.allBranches && (
           <section className="card attendance-chart-card">
             <h2>지점별 혼잡 시간</h2>
-            <p>선택한 요일의 시간대별 첫 입장 합계입니다.</p>
-            <label>요일 <select className="input" value={weekday} onChange={(event) => setWeekday(Number(event.target.value))}>
-              {["일", "월", "화", "수", "목", "금", "토"].map((label, index) => <option key={label} value={index}>{label}요일</option>)}
+            <p>조회 기간의 시간대별 첫 입장을 지점별로 비교합니다.</p>
+            <label>요일 <select className="input" value={selectedWeekday} onChange={(event) => setWeekday(Number(event.target.value))}>
+              <option value={-1}>전체 요일</option>
+              {weekdayLabels.map((label, index) => availableWeekdays.has(index) && <option key={label} value={index}>{label}요일</option>)}
             </select></label>
+            {comparisonChart.length ? (
+              <div className="attendance-chart-plot" style={{ marginTop: 12 }} aria-hidden="true">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart accessibilityLayer={false} data={comparisonChart} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
+                    <XAxis dataKey="label" minTickGap={16} tick={{ fontSize: 11 }} />
+                    <YAxis width={32} allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <Tooltip formatter={(value) => `${formatCount(Number(value))}명`} />
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                    {comparedBranches.map((item, index) => (
+                      <Bar key={item.name} name={item.name} dataKey={`counts[${index}]`} fill={item.color} isAnimationActive={false} />
+                    ))}
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : <p>이 기간과 요일에 출석 기록이 없습니다.</p>}
             <ul style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(145px, 100%), 1fr))", gap: 8, listStyle: "none", padding: 0 }}>
-              {data.branches.map((item) => {
-                const hours = item.weekdays[weekday];
+              {comparedBranches.map((item) => {
+                const hours = item.hours;
                 const peak = Math.max(0, ...hours);
                 const hour = hours.indexOf(peak);
                 return <li key={item.name} style={{ padding: 12, background: "var(--panel2)", borderRadius: 8 }}>
@@ -179,9 +212,9 @@ export default function AttendanceAnalyticsPage() {
               <div style={{ overflowX: "auto", marginTop: 12 }}>
                 <table style={{ minWidth: "100%" }}>
                   <thead><tr><th scope="col">시간대</th>{data.branches.map((item) => <th key={item.name} scope="col">{item.name}</th>)}</tr></thead>
-                  <tbody>{Array.from({ length: 24 }, (_, hour) => (
-                    <tr key={hour}><th scope="row">{String(hour).padStart(2, "0")}:00</th>
-                      {data.branches.map((item) => <td key={item.name} style={{ textAlign: "center" }}>{item.weekdays[weekday][hour]}명</td>)}
+                  <tbody>{comparedHours.map((row) => (
+                    <tr key={row.hour}><th scope="row">{row.label}</th>
+                      {comparedBranches.map((item, index) => <td key={item.name} style={{ textAlign: "center" }}>{formatCount(row.counts[index])}명</td>)}
                     </tr>
                   ))}</tbody>
                 </table>

@@ -29,9 +29,9 @@ const SOURCE_INFO: Record<string, { label: string; color: string }> = {
 };
 
 const getSourceInfo = (r: any) => {
-  if (r._source && SOURCE_INFO[r._source]) return SOURCE_INFO[r._source];
   const memo = String(r.memo || "");
-  if (memo.includes("출처: 홈페이지 예약")) return { label: "홈페이지", color: "#3b82f6" };
+  if (memo.includes("출처: 홈페이지 예약")) return SOURCE_INFO.HOMEPAGE;
+  if (r._source && SOURCE_INFO[r._source]) return SOURCE_INFO[r._source];
   if (r.source_type && SOURCE_INFO[r.source_type]) return SOURCE_INFO[r.source_type];
   return { label: "네이버", color: "#22c55e" };
 };
@@ -123,12 +123,23 @@ export default function NaverReservationsPage() {
       const calRes = await apiFetch(calUrl);
       const calData = await calRes.json();
       // 동기화된 캘린더 일정은 연결된 원본 예약이 목록에 있을 때 한 번만 표시한다.
+      const confirmedHomepageKeys = new Set<string>(
+        (calData.rows || [])
+          .filter((event: any) => event.source_type === "HOMEPAGE_RESERVATION" && event.source_id && event.status === "예약확정")
+          .map((event: any) => JSON.stringify([event.branch_name, String(event.source_id)]))
+      );
       const reservationKeys = new Set<string>();
       for (const row of naverRows) {
         const reservationNo = String(row.memo ?? "").match(/^예약번호:[ \t]*([A-Za-z0-9-]+)[ \t]*\r?$/m)?.[1];
         const calendarSourceId = reservationNo && reservationNo !== "-" ? reservationNo : row.reservation_id;
         for (const id of [row.source_email_id, calendarSourceId]) {
-          if (id && id !== "-") reservationKeys.add(JSON.stringify([row.branch_name, String(id)]));
+          if (!id || id === "-") continue;
+          const key = JSON.stringify([row.branch_name, String(id)]);
+          reservationKeys.add(key);
+          // 기존에 캘린더에서만 확정 처리된 홈페이지 예약의 상태를 표시한다.
+          if (row.status === "예약접수" && getSourceInfo(row).label === "홈페이지" && confirmedHomepageKeys.has(key)) {
+            row.status = "예약확정";
+          }
         }
       }
       const syncedSources = new Set(["NAVER_RESERVATION", "KAKAO_RESERVATION", "HOMEPAGE_RESERVATION"]);
@@ -146,10 +157,10 @@ export default function NaverReservationsPage() {
         reservation_product: e.purpose || "",
         status: e.status,
         memo: e.memo || "",
-        source_type: e.source || "직접등록",
+        source_type: e.source_type === "HOMEPAGE_RESERVATION" ? "HOMEPAGE" : e.source || "직접등록",
         is_read: "Y",
         created_at: e.created_at,
-        _source: e.source || "직접등록",
+        _source: e.source_type === "HOMEPAGE_RESERVATION" ? "HOMEPAGE" : e.source || "직접등록",
         _readonly: true,
       }));
       setRows([...naverRows, ...calRows]);

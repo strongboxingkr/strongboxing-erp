@@ -182,6 +182,12 @@ function SalesInner() {
         .sales-tbl tr.clickable:hover td { background:#f0f7ff; cursor:pointer; }
         .sales-tbl tr.selected td { background:#eff6ff; }
         .sales-num { text-align:right; font-variant-numeric:tabular-nums; }
+        .sales-tbl th.sales-num { text-align:right; }
+        .sales-daily-scroll { max-width:100%; overflow-x:auto; }
+        .sales-daily-table { min-width:540px; }
+        .sales-daily-table th:nth-child(-n+5),
+        .sales-daily-table .sales-num { white-space:nowrap; }
+        .sales-daily-table td:last-child { overflow-wrap:anywhere; }
         .sales-total-row td { font-weight:800; background:#f8faff; color:#0f2044; border-top:2px solid #e2e5eb; }
         .btn-export { height:36px; padding:0 14px; font-size:12px; font-weight:600; border:1px solid #0f2044; border-radius:6px; background:#0f2044; color:#fff; cursor:pointer; white-space:nowrap; }
         .btn-export:hover { background:#1d4ed8; border-color:#1d4ed8; }
@@ -220,12 +226,12 @@ function SalesInner() {
                 ))}
               </div>
             )}
-            <div style={{ overflowX: "auto" }}>
-              <table className="sales-tbl">
+            <div className="sales-daily-scroll">
+              <table className="sales-tbl sales-daily-table">
                 <thead><tr><th>회원</th><th>상품</th><th>결제</th><th className="sales-num">실결제액</th>{isAdminOrOwner && <th>시각</th>}<th>메모</th></tr></thead>
                 <tbody>
-                  {loading ? <tr><td colSpan={6} style={{ textAlign: "center", padding: 28, color: "#9ca3af" }}>불러오는 중...</td></tr>
-                    : !dailyData?.rows?.length ? <tr><td colSpan={6} style={{ textAlign: "center", padding: 28, color: "#9ca3af" }}>결제 내역이 없습니다.</td></tr>
+                  {loading ? <tr><td colSpan={isAdminOrOwner ? 6 : 5} style={{ textAlign: "center", padding: 28, color: "#9ca3af" }}>불러오는 중...</td></tr>
+                    : !dailyData?.rows?.length ? <tr><td colSpan={isAdminOrOwner ? 6 : 5} style={{ textAlign: "center", padding: 28, color: "#9ca3af" }}>결제 내역이 없습니다.</td></tr>
                     : dailyData.rows.map((r: any) => {
                       const mc = METHOD_COLOR[r.payment_method] || { bg: "#f3f4f6", color: "#374151" };
                       return (
