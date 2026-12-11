@@ -2,7 +2,7 @@ import { getBranchSmsSender } from "@/lib/branch-integrations";
 import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { SolapiMessageService } from "solapi";
-import { activateScheduledMembership, computeReleaseEnd, kstToday, shiftOverlappingRenewals, withMemberChange } from "@/lib/membership-ops";
+import { activateScheduledMembership, computeReleaseEnd, kstToday, SCHEDULED_PASS_HOLD_REASON, shiftOverlappingRenewals, withMemberChange } from "@/lib/membership-ops";
 import { canManageBranch, getErpUser, requireRole } from "@/lib/erp-session";
 
 export async function POST(req: Request) {
@@ -186,7 +186,12 @@ export async function POST(req: Request) {
       const todayD = new Date();
       todayD.setHours(0, 0, 0, 0);
 
-      if (holdRows.length > 0) {
+      const scheduledHold = holdRows[0]?.reason === SCHEDULED_PASS_HOLD_REASON;
+      if (scheduledHold) {
+        member = await activateScheduledMembership(member, todayText, holdRows[0].hold_id);
+      }
+
+      if (holdRows.length > 0 && !scheduledHold) {
         const hold = holdRows[0];
         const holdStartD = new Date(hold.hold_start);
         holdStartD.setHours(0, 0, 0, 0);
@@ -230,8 +235,7 @@ export async function POST(req: Request) {
         );
 
         // fall-through to normal check-in
-      } else {
-        // 휴회 기록 없이 REST인 경우 그냥 차단
+      } else if (member.status === "REST") {
         await saveAttendance(member, "REST", memo || "휴회중 회원");
         return NextResponse.json({
           success: false,

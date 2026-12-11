@@ -1,7 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 import { getUserFromRequest } from "@/lib/auth";
 import { canManageBranch } from "@/lib/erp-session";
-import { computeReleaseEnd, kstToday, shiftOverlappingRenewals, withMemberChange } from "@/lib/membership-ops";
+import { computeReleaseEnd, kstToday, SCHEDULED_PASS_HOLD_REASON, shiftOverlappingRenewals, withMemberChange } from "@/lib/membership-ops";
 
 export async function POST(req: Request) {
   try {
@@ -47,7 +47,8 @@ export async function POST(req: Request) {
           return NextResponse.json({ success: false, message: "현재 휴회 기록과 일치하지 않습니다." }, { status: 409 });
         }
 
-        const newEnd = holdRecord
+        const recalculateEnd = holdRecord && holdRecord.reason !== SCHEDULED_PASS_HOLD_REASON;
+        const newEnd = recalculateEnd
           ? computeReleaseEnd(holdRecord, member.end_date, kstToday()).newEnd
           : member.end_date ? String(member.end_date).slice(0, 10) : null;
 
@@ -59,10 +60,10 @@ export async function POST(req: Request) {
         }
 
         await conn.query(
-          `UPDATE members SET status = 'ACTIVE'${holdRecord && newEnd ? ", end_date = ?" : ""} WHERE member_id = ?`,
-          holdRecord && newEnd ? [newEnd, member_id] : [member_id]
+          `UPDATE members SET status = 'ACTIVE'${recalculateEnd && newEnd ? ", end_date = ?" : ""} WHERE member_id = ?`,
+          recalculateEnd && newEnd ? [newEnd, member_id] : [member_id]
         );
-        if (holdRecord && newEnd) await shiftOverlappingRenewals(conn, member_id, newEnd);
+        if (recalculateEnd && newEnd) await shiftOverlappingRenewals(conn, member_id, newEnd);
 
         await conn.query(
           `INSERT INTO member_histories (member_id, member_name, action_type, action_memo, old_value, new_value, created_by)

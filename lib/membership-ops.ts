@@ -70,15 +70,26 @@ export async function carryForwardLocker(conn: any, memberId: number, renewalEnd
   return renewalEnd;
 }
 
-export async function activateScheduledMembership(member: any, today: string) {
-  if (member.status === "REST" || member.status === "DELETED" ||
+export const SCHEDULED_PASS_HOLD_REASON = "easyspo-scheduled-checkin";
+
+export async function activateScheduledMembership(member: any, today: string, checkInHoldId?: number) {
+  if ((member.status === "REST" && checkInHoldId == null) || member.status === "DELETED" ||
       (member.end_date && String(member.end_date).slice(0, 10) >= today)) return member;
 
   return withMemberChange({ type: "RENEW", reason: "예약 회원권 시작", source: "scheduled-membership" }, async (conn) => {
     const [members] = await conn.query("SELECT * FROM members WHERE member_id = ? FOR UPDATE", [member.member_id]);
     const current = members[0];
-    if (!current || current.status === "REST" || current.status === "DELETED" ||
+    if (!current || current.status === "DELETED" ||
         (current.end_date && String(current.end_date).slice(0, 10) >= today)) return current ?? member;
+
+    if (current.status === "REST") {
+      if (checkInHoldId == null) return current;
+      const [holds] = await conn.query(
+        "SELECT hold_id FROM member_holds WHERE hold_id = ? AND member_id = ? AND reason = ? AND released_at IS NULL FOR UPDATE",
+        [checkInHoldId, current.member_id, SCHEDULED_PASS_HOLD_REASON]
+      );
+      if (!holds.length) return current;
+    }
 
     const [payments] = await conn.query(
       `SELECT payment_id, product_name, pass_type, total_count, scheduled_weekly_limit, start_date, end_date
@@ -98,6 +109,12 @@ export async function activateScheduledMembership(member: any, today: string) {
       [next.product_name, next.pass_type, next.scheduled_weekly_limit, remaining, next.start_date, next.end_date, current.member_id]
     );
     await conn.query("UPDATE payments SET membership_pending = 0 WHERE payment_id = ?", [next.payment_id]);
+    if (current.status === "REST") {
+      await conn.query(
+        "UPDATE member_holds SET released_at = NOW(), released_by = ? WHERE hold_id = ?",
+        ["ERP", checkInHoldId]
+      );
+    }
     const lockerEnd = await carryForwardLocker(conn, current.member_id, String(next.end_date).slice(0, 10));
     return { ...current, product_name: next.product_name, pass_type: next.pass_type, weekly_limit: next.scheduled_weekly_limit,
       remaining_count: remaining, start_date: next.start_date, end_date: next.end_date,
